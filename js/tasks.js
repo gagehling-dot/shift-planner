@@ -70,7 +70,7 @@ function taskRow(s, t, onDragStart, onPlace) {
       disabled: !t.due && !planned,
       onclick: () => onPlace(t),
     }, planned ? '↗' : '📅'),
-    t.done ? null : h('span', {
+    t.done || !onDragStart ? null : h('span', {
       class: 'task-grip', title: 'Drag onto the week to plan it',
       onpointerdown: (e) => onDragStart(e, t),
     }, '⠿'),
@@ -121,7 +121,7 @@ export function taskPanel({ onDragStart, onPlace, onClose }) {
       'Example tasks — your Google Tasks will appear here once connected. ',
       h('button', { class: 'link-btn', onclick: () => update((st) => { st.tasks = st.tasks.filter((t) => !t.demo); }) }, 'Remove examples')) : null,
     input,
-    h('p', { class: 'task-tip muted small' }, '📅 puts a task on the calendar at its date and time · or drag ⠿ to any spot.'),
+    h('p', { class: 'task-tip muted small' }, onDragStart ? '📅 puts a task on the calendar at its date and time · or drag ⠿ to any spot.' : '📅 puts a task on the calendar at its date and time.'),
     h('ul', { class: 'task-list' }, open.map((t) => taskRow(s, t, onDragStart, onPlace))),
     done.length ? h('button', { class: 'link-btn task-done-toggle', onclick: () => { panel.showDone = !panel.showDone; update(() => {}); } },
       `${panel.showDone ? '▾' : '▸'} Completed (${done.length})`) : null,

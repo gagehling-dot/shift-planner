@@ -1,23 +1,52 @@
 import { subscribe } from './store.js';
-import { renderWeek } from './week.js';
+import { renderWeekView, renderDay, placeTaskAndOpen } from './week.js';
+import { renderWeekBars } from './weekbars.js';
 import { renderRoster } from './roster.js';
 import { renderSetup } from './setup.js';
 import { renderStats } from './stats.js';
+import { taskPanel } from './tasks.js';
+import { PHONE_MQ, isPhone } from './phone.js';
+import { h } from './ui.js';
 
-const views = { week: renderWeek, month: renderRoster, roster: renderRoster, stats: renderStats, settings: renderSetup, setup: renderSetup /* old link */ };
+// Tasks tab (phone): the task list as a full page.
+const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page' },
+  taskPanel({ onPlace: placeTaskAndOpen, onClose: () => (location.hash = '#day') })));
+
+const views = {
+  day: renderDay,
+  week: (root) => (isPhone() ? renderWeekBars(root) : renderWeekView(root)),
+  month: renderRoster, roster: renderRoster,
+  tasks: renderTasks,
+  stats: renderStats,
+  settings: renderSetup, setup: renderSetup /* old link */,
+};
 const root = document.getElementById('view');
+const menuBtn = document.querySelector('.menu-btn');
+const menu = document.querySelector('.menu-pop');
 
-const current = () => (views[location.hash.slice(1)] ? location.hash.slice(1) : 'week');
+const current = () => {
+  const name = location.hash.slice(1);
+  if (views[name]) return name;
+  return isPhone() ? 'day' : 'week';
+};
 
 function render() {
   const name = current();
-  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === ({ roster: 'month', setup: 'settings' }[name] || name)));
+  document.body.classList.toggle('phone', isPhone());
+  const navName = { roster: 'month', setup: 'settings' }[name] || name;
+  document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navName));
   views[name](root);
 }
 
+const setMenu = (open) => { menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
+menuBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menu.hidden); });
+document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
+
 window.addEventListener('hashchange', () => {
+  setMenu(false);
   root.replaceChildren(); // fresh view (resets scroll positions)
   render();
 });
+PHONE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
 subscribe(render);
 render();

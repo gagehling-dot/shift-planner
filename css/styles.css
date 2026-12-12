@@ -690,3 +690,104 @@ textarea.tb-info { resize: vertical; min-height: 2.4rem; font: inherit; font-siz
 .tb-time-row .tb-time { margin-right: 0; }
 .tb-time-row .tb-time + .tb-time { margin-left: .3rem; }
 .block-toolbar:not(.ad-toolbar) { width: 332px; }
+
+/* ---------- phone layout ---------- */
+.menu-btn, .menu-pop, .bottom-tabs { display: none; }
+.seg-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg-toggle button { border: 0; background: var(--surface); padding: .3rem .7rem; font-weight: 600; cursor: pointer; color: var(--muted); }
+.seg-toggle button.on { background: var(--ink); color: #fff; }
+.day-toolbar { flex-wrap: nowrap; gap: .35rem; }
+.day-toolbar .toolbar-title { width: auto; order: 0; margin: 0; white-space: nowrap; font-size: 1.05rem; }
+
+body.phone { padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
+body.phone .app-header { position: sticky; top: 0; z-index: 40; padding-top: max(.5rem, env(safe-area-inset-top)); }
+body.phone .app-header .tabs { display: none; }
+body.phone .menu-btn {
+  display: block; margin-left: auto; background: none; border: 0; color: inherit; font-size: 1.3rem;
+  width: 40px; height: 36px; border-radius: 10px; cursor: pointer;
+}
+body.phone .menu-btn[aria-expanded="true"] { background: rgb(255 255 255 / .14); }
+body.phone .menu-pop:not([hidden]) {
+  display: flex; flex-direction: column; position: absolute; right: .6rem; top: calc(100% - .2rem); z-index: 60;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 30px rgb(15 23 42 / .22); padding: .3rem; min-width: 180px;
+}
+body.phone .menu-pop a { color: var(--ink); text-decoration: none; padding: .7rem .8rem; border-radius: 8px; font-size: .95rem; }
+body.phone .menu-pop a.active { background: var(--line-soft); font-weight: 600; }
+body.phone .bottom-tabs {
+  display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+  background: var(--surface); border-top: 1px solid var(--line);
+  padding: .35rem .3rem calc(.35rem + env(safe-area-inset-bottom));
+}
+body.phone .bottom-tabs a {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: .1rem;
+  font-size: .7rem; color: #94a3b8; text-decoration: none; padding: .1rem 0;
+}
+body.phone .bottom-tabs a i { font-style: normal; font-size: 1.05rem; width: 52px; text-align: center; border-radius: 999px; padding: .1rem 0; }
+body.phone .bottom-tabs a.active { color: var(--ink); font-weight: 600; }
+body.phone .bottom-tabs a.active i { background: #e2e8f0; }
+
+/* Day tab */
+body.phone .week-scroll { margin: 0 .35rem .35rem; max-height: calc(100dvh - 58px - 56px - 52px - env(safe-area-inset-bottom)); }
+body.phone .day-toolbar { padding: .45rem .5rem; }
+body.phone .day-toolbar .btn { padding: .35rem .6rem; }
+body.phone .mode-day .day-head .add-shift:not(.active) { display: none; }
+body.phone .mode-day .hour-label { font-size: .62rem; }
+body.phone .mode-day .seg { font-size: .72rem; }
+.fab {
+  position: fixed; right: 1rem; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 44;
+  width: 54px; height: 54px; border-radius: 18px; border: 0; background: var(--ink); color: #fff;
+  font-size: 1.7rem; line-height: 1; box-shadow: 0 8px 20px rgb(15 23 42 / .3); cursor: pointer;
+}
+.fab.open { background: #475569; font-size: 1.2rem; }
+.phone-stamp { padding: 0 .5rem .4rem; overflow-x: auto; }
+.phone-stamp .stampbar { flex-wrap: nowrap; width: max-content; }
+body.phone .activitybar { overflow-x: auto; flex-wrap: nowrap; margin: 0 .5rem .4rem; }
+body.phone .activitybar > * { flex: none; }
+body.phone .activitybar .muted.small { display: none; }
+/* edit panels sit above the tab bar */
+body.phone .block-toolbar, body.phone .block-toolbar.left, body.phone .block-toolbar.right {
+  position: fixed; top: auto !important; left: 8px; right: 8px; width: auto; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 50;
+  max-height: 60dvh; overflow-y: auto;
+}
+
+/* Week tab: parallel bars */
+.wbars-body { padding: 0 .75rem 1rem; display: flex; flex-direction: column; gap: .35rem; }
+.wrow {
+  display: grid; grid-template-columns: 3.2rem 1fr 3.1rem; align-items: center; gap: .5rem;
+  border: 0; background: var(--surface); border-radius: 10px; padding: .5rem .5rem; text-align: left; font: inherit; color: inherit; cursor: pointer;
+}
+.wrow.today { outline: 2px solid #38bdf8; }
+.wrow-day { font-size: .78rem; color: var(--muted); display: flex; align-items: baseline; gap: .25rem; }
+.wrow-day b { color: var(--ink); font-size: 1rem; }
+.wrow-day i { font-style: normal; font-size: .7rem; }
+.wrow-track { position: relative; height: 22px; background: #f1f5f9; border-radius: 6px; overflow: hidden; }
+.wrow-seg { position: absolute; top: 0; bottom: 0; background: var(--c); }
+.wrow-seg.block { top: 4px; bottom: 4px; border-radius: 4px; }
+.wrow-now { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #ef4444; }
+.wrow-free { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; font-size: .85rem; }
+.wrow-scale { background: none; padding-top: 0; padding-bottom: 0; cursor: default; }
+.wrow-scale .wrow-track { background: none; height: 14px; overflow: visible; }
+.wrow-scale .wrow-track span { position: absolute; transform: translateX(-50%); font-size: .66rem; color: var(--muted); }
+.wrow-scale .wrow-track span:first-child { transform: none; }
+.wrow-scale .wrow-free { font-size: .66rem; font-weight: 400; }
+.wbars-hint { margin: .1rem .2rem; }
+.wbars-sum { display: flex; flex-direction: column; gap: .45rem; padding: .8rem; }
+.wbars-goals { display: flex; flex-wrap: wrap; gap: .3rem; }
+.goal-chip { font-size: .75rem; padding: .15rem .55rem; border-radius: 999px; background: color-mix(in srgb, var(--c) 12%, white); color: color-mix(in srgb, var(--c) 70%, black); font-weight: 600; }
+.goal-chip.met { background: #dcfce7; color: #166534; }
+
+/* Tasks tab */
+.tasks-page { padding: .6rem; }
+.tasks-page .task-panel { position: static; width: auto; max-height: none; margin: 0; }
+.tasks-page .task-head .icon-btn { display: none; }
+
+/* Month on phone: a day tap opens the Day tab */
+body.phone .roster .toolbar { flex-wrap: wrap; }
+.mode-day .week-grid { min-width: 0; }
+body.phone .mode-day .corner > * { display: none; }
+body.phone .day-toolbar { gap: .25rem; }
+body.phone .day-toolbar .toolbar-title { font-size: .98rem; }
+body.phone .day-toolbar .btn { padding: .3rem .5rem; font-size: .9rem; }
+body.phone .seg-toggle button { padding: .3rem .55rem; }
+body.phone .mode-day .day-name { font-size: .8rem; }
+body.phone .mode-day .day-free { font-size: .68rem; }

@@ -7,6 +7,7 @@ import { getState, update, uid, shiftType, blockType, locationName, locationColo
 import { shiftsOn, isDayOff, isVacation, blocksOn, allDayOn, vacationUsed } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { showWeekOf } from './week.js';
+import { isPhone } from './phone.js';
 import { addDays, fmtMonth, iso, parse, startOfWeek, today, toMin, fmtDur, isWeekend } from './dates.js';
 import { h } from './ui.js';
 
@@ -229,6 +230,6 @@ export function renderRoster(root) {
 
   root.replaceChildren(h('div', { class: 'roster' },
     toolbar,
-    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, 'Tap a day to open its week. Use “Edit shifts” to tap your roster in.'),
+    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster in.`),
     grid, summary));
 }

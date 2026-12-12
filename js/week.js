@@ -10,12 +10,21 @@ import { h } from './ui.js';
 import { openSettingsTab } from './setup.js';
 import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
+import { isPhone } from './phone.js';
 
 // Both come from Settings → Week view and are refreshed on every render.
 export const DENSITY = { compact: 32, normal: 44, roomy: 60 }; // pixels per hour
 let PX_PER_HOUR = 44;
 let SNAP = 15; // minutes
-const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, activityId: null, selectedId: null, selectedShiftId: null, addShiftDate: null, viewMenu: false, scrollToMin: null, selectedAllDay: null, focusAllDay: false, focusName: false, moreFor: null };
+const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, activityId: null, selectedId: null, selectedShiftId: null, addShiftDate: null, viewMenu: false, scrollToMin: null, selectedAllDay: null, focusAllDay: false, focusName: false, moreFor: null,
+  dayStart: today(), stampOpen: false };
+// 'week' = the 7-day grid; 'day' = 1 or 3 days (the phone's Day tab).
+let mode = 'week';
+const dayCount = () => (Number(getState().settings.dayCount) === 1 ? 1 : 3);
+// The days on screen.
+const visibleDays = () => mode === 'day'
+  ? Array.from({ length: dayCount() }, (_, i) => addDays(view.dayStart, i))
+  : Array.from({ length: 7 }, (_, i) => addDays(view.weekStart, i));
 // selectedId: a planned block; selectedShiftId: a shift ('auto-YYYY-MM-DD' for an automatic normal day)
 // tool: block type id | 'erase' | null; activityId: a quick activity of that category, or null for the plain category
 
@@ -176,6 +185,7 @@ function stampPointer(e, body) {
       if (ev.type === 'pointercancel') return el.remove();
       const typeId = view.tool;
       view.tool = null; // one event placed: back to normal mode
+      view.stampOpen = false;
       view.activityId = null;
       update((st) => st.blocks.push({ id: uid(), date, typeId, activityId: activity?.id || '', title: activity?.name || '', start: fromMin(a), end: fromMin(b) }));
     }
@@ -353,6 +363,7 @@ function placeTask(task) {
   const s = getState();
   const show = (blockId, date, startMin) => {
     view.weekStart = startOfWeek(parse(date));
+    if (!visibleDays().some((d) => iso(d) === date)) view.dayStart = parse(date);
     view.selectedId = blockId;
     view.selectedShiftId = null;
     view.scrollToMin = startMin;
@@ -512,7 +523,7 @@ function allDayPointer(e) {
   );
 }
 
-function allDayToolbar(ev, startIndex) {
+function allDayToolbar(ev, startIndex, n = 7) {
   const s = getState();
   const shiftDate = (key, n) => editAllDay(ev.id, (x) => {
     x[key] = iso(addDays(parse(x[key]), n));
@@ -525,8 +536,8 @@ function allDayToolbar(ev, startIndex) {
     h('button', { class: 'tb-btn', title: 'One day later', onclick: () => shiftDate(key, 1) }, '›'));
   const days = Math.round((parse(ev.end) - parse(ev.start)) / 86400000) + 1;
   return h('div', {
-    class: `block-toolbar ad-toolbar ${startIndex <= 3 ? 'from-left' : 'from-right'}`,
-    style: { '--c': allDayColor(ev), ...(startIndex <= 3 ? { left: `calc(${(startIndex / 7) * 100}% + 4px)` } : { right: '4px' }) },
+    class: `block-toolbar ad-toolbar ${startIndex < n / 2 ? 'from-left' : 'from-right'}`,
+    style: { '--c': allDayColor(ev), ...(startIndex < n / 2 ? { left: `calc(${(startIndex / n) * 100}% + 4px)` } : { right: '4px' }) },
     onpointerdown: (e) => e.stopPropagation(),
   },
     h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, 'Name'),
@@ -552,7 +563,8 @@ function allDayToolbar(ev, startIndex) {
 function allDayStrip(s, days) {
   const keys = days.map(iso);
   const first = keys[0];
-  const last = keys[6];
+  const last = keys[keys.length - 1];
+  const n = keys.length;
   const evs = s.allDay.filter((e) => e.end >= first && e.start <= last)
     .sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
   const laneEnds = [];
@@ -566,7 +578,7 @@ function allDayStrip(s, days) {
   });
   const rows = laneEnds.length + 1; // always one empty row to add another
   const selected = placed.find((p) => p.e.id === view.selectedAllDay);
-  return h('div', { class: 'allday', style: { gridTemplateRows: `repeat(${rows}, 22px)` }, onpointerdown: allDayPointer },
+  return h('div', { class: 'allday', style: { gridTemplateRows: `repeat(${rows}, 22px)`, gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }, onpointerdown: allDayPointer },
     keys.map((k, i) => h('div', { class: 'ad-hit', dataset: { date: k }, title: 'Tap or drag across days to add an all-day event', style: { gridColumn: `${i + 1}`, gridRow: `1 / span ${rows}` } })),
     placed.map(({ e, a, b, lane }) => h('div', {
       class: `ad-bar ${view.selectedAllDay === e.id ? 'selected' : ''} ${e.start < first ? 'cont-l' : ''} ${e.end > last ? 'cont-r' : ''}`,
@@ -574,7 +586,7 @@ function allDayStrip(s, days) {
       style: { gridColumn: `${a + 1} / ${b + 2}`, gridRow: `${lane + 1}`, '--c': allDayColor(e) },
       title: `${e.title || 'Untitled'} · ${e.start === e.end ? fmtDayNum(parse(e.start)) : `${fmtDayNum(parse(e.start))} – ${fmtDayNum(parse(e.end))}`}`,
     }, e.start < first ? '‹ ' : '', e.title || 'Untitled', e.end > last ? ' ›' : '')),
-    selected ? allDayToolbar(selected.e, selected.a) : null
+    selected ? allDayToolbar(selected.e, selected.a, n) : null
   );
 }
 
@@ -839,12 +851,30 @@ function stampControls(root) {
 
 // Jump to the week containing a date (used by the Month view).
 export function showWeekOf(dateStr) {
+  if (isPhone()) return openDay(dateStr);
   view.weekStart = startOfWeek(parse(dateStr));
   view.scrolled = false;
   location.hash = '#week';
 }
+// Open the Day tab on a date (from Month, the week bars, or a task).
+export function openDay(dateStr) {
+  view.dayStart = parse(dateStr);
+  view.weekStart = startOfWeek(view.dayStart);
+  view.scrolled = false;
+  location.hash = '#day';
+}
+// Tasks tab: put a task on the calendar and show it in the Day tab.
+export function placeTaskAndOpen(task) {
+  if (!task.due && !plannedBlock(getState(), task.id)) return;
+  mode = 'day';
+  rootEl = document.getElementById('view');
+  placeTask(task);
+  location.hash = '#day';
+}
+export function renderWeekView(root) { mode = 'week'; renderWeek(root); }
+export function renderDay(root) { mode = 'day'; renderWeek(root); }
 
-export function renderWeek(root) {
+function renderWeek(root) {
   rootEl = root;
   const s = getState();
   const prevPx = PX_PER_HOUR;
@@ -857,8 +887,10 @@ export function renderWeek(root) {
   if (!selected) view.selectedId = null;
   const selectedShift = findShift(s, view.selectedShiftId);
   if (!selectedShift) view.selectedShiftId = null;
+  if (mode === 'day') view.weekStart = startOfWeek(view.dayStart);
   const ws = view.weekStart;
-  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const days = visibleDays();
+  const phone = isPhone();
   const now = iso(today());
 
   range = { start: 0, end: 1440 };
@@ -887,10 +919,26 @@ export function renderWeek(root) {
       switchRow('Night hours', `${s.settings.freeEnd}–${s.settings.freeStart}`, !s.settings.hideNight,
         () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); })
     ) : null);
-  const toolbar = h('div', { class: 'toolbar' },
-    h('button', { class: 'btn', onclick: () => { view.weekStart = addDays(ws, -7); renderWeek(root); } }, '‹'),
-    h('button', { class: 'btn', onclick: () => { view.weekStart = startOfWeek(today()); view.scrolled = false; renderWeek(root); } }, 'Today'),
-    h('button', { class: 'btn', onclick: () => { view.weekStart = addDays(ws, 7); renderWeek(root); } }, '›'),
+  const step = (n) => { if (mode === 'day') view.dayStart = addDays(view.dayStart, n * dayCount()); else view.weekStart = addDays(ws, n * 7); renderWeek(root); };
+  const goToday = () => { view.dayStart = today(); view.weekStart = startOfWeek(today()); view.scrolled = false; renderWeek(root); };
+  const first = days[0];
+  const last = days[days.length - 1];
+  const dayTitle = days.length === 1
+    ? `${fmtDay(first)} ${fmtDayNum(first)}`
+    : first.getMonth() === last.getMonth() ? `${first.getDate()}–${fmtDayNum(last)}` : `${fmtDayNum(first)} – ${fmtDayNum(last)}`;
+  const dayToolbar = h('div', { class: 'toolbar day-toolbar' },
+    h('button', { class: 'btn', title: 'Earlier', onclick: () => step(-1) }, '‹'),
+    h('h2', { class: 'toolbar-title' }, dayTitle),
+    h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
+    h('span', { class: 'spacer' }),
+    h('button', { class: 'btn', onclick: goToday }, 'Today'),
+    h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
+      [1, 3].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))),
+    phone ? null : stamp.cats);
+  const toolbar = mode === 'day' ? dayToolbar : h('div', { class: 'toolbar' },
+    h('button', { class: 'btn', onclick: () => step(-1) }, '‹'),
+    h('button', { class: 'btn', onclick: goToday }, 'Today'),
+    h('button', { class: 'btn', onclick: () => step(1) }, '›'),
     h('h2', { class: 'toolbar-title' }, fmtWeekRange(ws), h('span', { class: 'muted small' }, ` · W${weekNumber(ws)}`)),
     h('span', { class: 'spacer' }),
     stamp.cats,
@@ -954,7 +1002,7 @@ export function renderWeek(root) {
   );
 
   const scroller = h('div', { class: 'week-scroll' },
-    h('div', { class: 'week-grid' },
+    h('div', { class: 'week-grid', style: mode === 'day' ? { gridTemplateColumns: `${phone ? 40 : 52}px repeat(${days.length}, minmax(0, 1fr))` } : {} },
       h('div', { class: 'corner' }, h('div', { class: 'muted small' }, `${fmtDur(weekFree)}`), h('div', { class: 'muted small' }, 'free')),
       cols.map((c) => c.header),
       h('div', { class: 'ad-label muted small' }, 'All day'),
@@ -965,7 +1013,7 @@ export function renderWeek(root) {
   );
 
   const prevTop = root.querySelector('.week-scroll')?.scrollTop;
-  const panel = s.settings.showPlan
+  const panel = mode === 'day' ? null : s.settings.showPlan
     ? planPanel({
       weekStart: ws,
       onPickCategory: (id) => { view.tool = id; view.activityId = null; renderWeek(root); },
@@ -977,8 +1025,14 @@ export function renderWeek(root) {
     : s.settings.showTasks
       ? taskPanel({ onDragStart: startTaskDrag, onPlace: placeTask, onClose: () => update((st) => (st.settings.showTasks = false)) })
       : null;
-  root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
-    toolbar, stamp.sub, h('div', { class: 'week-main' }, scroller, panel)));
+  // Phone: categories open from a round + button instead of sitting in the toolbar.
+  const stampOpen = phone && mode === 'day' && (view.stampOpen || view.tool);
+  const fab = phone && mode === 'day'
+    ? h('button', { class: `fab ${stampOpen ? 'open' : ''}`, 'aria-label': stampOpen ? 'Stop adding' : 'Add an event',
+      onclick: () => { if (stampOpen) { view.stampOpen = false; view.tool = null; view.activityId = null; } else { view.stampOpen = true; selectBlock(null); return; } renderWeek(root); } }, stampOpen ? '✕' : '+')
+    : null;
+  root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week mode-${mode} ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
+    toolbar, stampOpen ? h('div', { class: 'phone-stamp' }, stamp.cats) : null, stamp.sub, h('div', { class: 'week-main' }, scroller, panel), fab));
 
   // Keep the scroll position across re-renders; start around 07:00 the first time.
   // The all-day strip sticks right under the day headers.

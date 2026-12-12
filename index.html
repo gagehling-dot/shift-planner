@@ -19,8 +19,19 @@
       <a href="#stats" data-nav="stats">Stats</a>
       <a href="#settings" data-nav="settings">Settings</a>
     </nav>
+    <button class="menu-btn" type="button" aria-label="Menu" aria-expanded="false">☰</button>
+    <div class="menu-pop" hidden>
+      <a href="#stats" data-nav="stats">📊 Stats</a>
+      <a href="#settings" data-nav="settings">⚙ Settings</a>
+    </div>
   </header>
   <main id="view"></main>
+  <nav class="bottom-tabs" aria-label="Views">
+    <a href="#day" data-nav="day"><i>◫</i>Day</a>
+    <a href="#week" data-nav="week"><i>☰</i>Week</a>
+    <a href="#month" data-nav="month"><i>▦</i>Month</a>
+    <a href="#tasks" data-nav="tasks"><i>☑</i>Tasks</a>
+  </nav>
   <script type="module" src="js/app.js"></script>
   <script>
     // Offline support on the live site (not while developing locally).
