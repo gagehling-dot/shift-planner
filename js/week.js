@@ -1,0 +1,1001 @@
+// Week view: shifts as fixed blocks, free time labelled, and a stamp bar:
+// pick a category, then tap (1 hour) or drag (any length) on the week to place a block.
+// Blocks can be dragged to move them (also to another day) and resized from either edge.
+// Tapping a block or a shift selects it and shows a small edit toolbar next to it.
+import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
+import { addDays, fmtDay, fmtDayNum, fmtDur, fmtWeekRange, fromMin, iso, parse, startOfWeek, today, toMin, weekNumber, isWeekend } from './dates.js';
+import { daySegments, freeGaps, layoutLanes, isDayOff, isVacation, autoNormal, blocksOn, allDayOn } from './schedule.js';
+import { berlinHoliday } from './holidays.js';
+import { h } from './ui.js';
+import { openSettingsTab } from './setup.js';
+import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
+import { planPanel, nextWeekNeedsPlan } from './plan.js';
+
+// Both come from Settings → Week view and are refreshed on every render.
+export const DENSITY = { compact: 32, normal: 44, roomy: 60 }; // pixels per hour
+let PX_PER_HOUR = 44;
+let SNAP = 15; // minutes
+const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, activityId: null, selectedId: null, selectedShiftId: null, addShiftDate: null, viewMenu: false, scrollToMin: null, selectedAllDay: null, focusAllDay: false, focusName: false, moreFor: null };
+// selectedId: a planned block; selectedShiftId: a shift ('auto-YYYY-MM-DD' for an automatic normal day)
+// tool: block type id | 'erase' | null; activityId: a quick activity of that category, or null for the plain category
+
+const currentActivity = () => blockType(view.tool).activities?.find((a) => a.id === view.activityId) || null;
+const activityName = (b) => {
+  const t = blockType(b.typeId);
+  return t.activities?.find((a) => a.id === b.activityId)?.name || b.title || t.name;
+};
+const blockLabel = (b) => b.note || activityName(b);
+
+// Repeating events: a repeat on another date has the id 'seriesId@date'. Edits made in the toolbar
+// change the whole series; dragging or deleting a single repeat only affects that date.
+const seriesIdOf = (id) => String(id || '').split('@')[0];
+const isRepeating = (b) => !!(b && (b.repeat || b.seriesId));
+function getBlock(s, id) {
+  if (!id) return null;
+  const date = String(id).split('@')[1];
+  if (!date) return s.blocks.find((x) => x.id === id) || null;
+  return blocksOn(s, date).find((x) => x.id === id) || null;
+}
+const editBlock = (id, fn) => update((st) => { const b = st.blocks.find((x) => x.id === seriesIdOf(id)); if (b) fn(b, st); });
+
+// Takes one date out of its series and stores it as an event of its own (returns the new id).
+function detachOccurrence(st, occ, changes) {
+  const series = st.blocks.find((x) => x.id === seriesIdOf(occ.id));
+  if (!series) return null;
+  series.skip = [...(series.skip || []), occ.date];
+  const { repeat, skip, seriesId, ...rest } = occ;
+  const id = uid();
+  st.blocks.push({ ...rest, id, ...changes });
+  return id;
+}
+// Deletes one event; for a repeating one just this date.
+function removeOccurrence(b) {
+  if (view.selectedId === b.id) view.selectedId = null;
+  update((st) => {
+    if (isRepeating(b)) {
+      const series = st.blocks.find((x) => x.id === seriesIdOf(b.id));
+      if (series) series.skip = [...(series.skip || []), b.date];
+    } else st.blocks = st.blocks.filter((x) => x.id !== b.id);
+  });
+}
+const removeSeries = (b) => { view.selectedId = null; update((st) => (st.blocks = st.blocks.filter((x) => x.id !== seriesIdOf(b.id)))); };
+const selectBlock = (id) => { if (id !== view.selectedId) view.moreFor = null; view.selectedId = id; view.selectedShiftId = null; view.addShiftDate = null; view.selectedAllDay = null; renderWeek(rootEl); };
+const selectShift = (id) => { view.selectedShiftId = id; view.selectedId = null; view.addShiftDate = null; view.selectedAllDay = null; renderWeek(rootEl); };
+const openAddShift = (date) => { view.addShiftDate = view.addShiftDate === date ? null : date; view.selectedId = null; view.selectedShiftId = null; view.selectedAllDay = null; renderWeek(rootEl); };
+
+const findShift = (state, id) =>
+  !id ? null : id.startsWith('auto-') ? autoNormal(state, id.slice(5)) : state.shifts.find((x) => x.id === id) || null;
+
+// Changes a shift. An automatic normal day becomes a stored shift for that day the first time it's changed.
+function editShift(shift, fn) {
+  update((st) => {
+    if (shift.auto) {
+      const stored = { id: uid(), date: shift.date, typeId: shift.typeId, start: shift.start, end: shift.end, locationId: shift.locationId };
+      fn(stored);
+      st.shifts.push(stored);
+      view.selectedShiftId = stored.id;
+    } else {
+      const x = st.shifts.find((y) => y.id === shift.id);
+      if (x) fn(x);
+    }
+  });
+}
+
+function removeShift(shift) {
+  view.selectedShiftId = null;
+  update((st) => {
+    if (shift.auto) { if (!st.daysOff.includes(shift.date)) st.daysOff.push(shift.date); }
+    else st.shifts = st.shifts.filter((x) => x.id !== shift.id);
+  });
+}
+let rootEl = null;
+
+const pxFor = (min) => (min / 60) * PX_PER_HOUR;
+// Visible part of the day. With "hide night hours" on, only the free-time window is shown
+// (stretched to fit any planned event); shifts outside it are cut off at the edges.
+let range = { start: 0, end: 1440 };
+const yFor = (min) => pxFor(min - range.start);
+const roundTo = (min, step) => Math.round(min / step) * step;
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const minuteAt = (body, clientY) => clamp(range.start + ((clientY - body.getBoundingClientRect().top) / PX_PER_HOUR) * 60, range.start, range.end);
+
+// ----- stamping & dragging blocks -----
+
+function trackPointer(onMove, onUp) {
+  const move = (ev) => onMove(ev);
+  const up = (ev) => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', up);
+    onUp(ev);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
+}
+
+function placeEl(el, start, end) {
+  const a = Math.max(start, range.start);
+  const b = Math.min(end, range.end);
+  el.style.top = `${yFor(a)}px`;
+  el.style.height = `${Math.max(pxFor(b - a), 14)}px`;
+  const meta = el.querySelector('.seg-meta');
+  if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end)}`;
+}
+
+// Tap or drag on empty time with a category selected: stamp a new block.
+// The block stays inside the free stretch you started in.
+function stampPointer(e, body) {
+  const date = body.dataset.date;
+  const m0 = minuteAt(body, e.clientY);
+  let lo = range.start;
+  let hi = range.end;
+  for (const g of daySegments(getState(), date)) {
+    if (m0 >= g.start && m0 < g.end) return; // started on a shift or block
+    if (g.end <= m0) lo = Math.max(lo, g.end);
+    if (g.start > m0) hi = Math.min(hi, g.start);
+  }
+  if (hi - lo < SNAP) return;
+  e.preventDefault();
+
+  const t = blockType(view.tool);
+  const activity = currentActivity();
+  const length = activity ? Math.max(SNAP, Number(activity.minutes) || 60) : 60;
+  const el = h('div', { class: 'seg block preview', style: { '--c': t.color, left: '2px', width: 'calc(100% - 4px)' } },
+    h('span', { class: 'seg-title' }, activity?.name || t.name), h('span', { class: 'seg-meta' }));
+  body.append(el);
+
+  const startY = e.clientY;
+  let dragging = false;
+  let a = 0;
+  let b = 0;
+  const calc = (cy) => {
+    if (!dragging) {
+      // Tap: standard length, starting at the tapped half hour; nudged earlier if it
+      // would run into the next shift, and shortened only if the gap is too small.
+      a = Math.max(lo, Math.floor(m0 / 30) * 30);
+      if (a + length > hi) a = Math.max(lo, hi - length);
+      b = Math.min(hi, a + length);
+    } else {
+      const s0 = clamp(roundTo(m0, SNAP), lo, hi);
+      const m1 = clamp(roundTo(minuteAt(body, cy), SNAP), lo, hi);
+      a = Math.min(s0, m1);
+      b = Math.max(s0, m1);
+      if (b - a < SNAP) b = Math.min(hi, a + SNAP);
+    }
+    placeEl(el, a, b);
+  };
+  calc(startY);
+
+  trackPointer(
+    (ev) => {
+      if (!dragging && Math.abs(ev.clientY - startY) > 6) dragging = true;
+      if (dragging) calc(ev.clientY);
+    },
+    (ev) => {
+      if (ev.type === 'pointercancel') return el.remove();
+      const typeId = view.tool;
+      view.tool = null; // one event placed: back to normal mode
+      view.activityId = null;
+      update((st) => st.blocks.push({ id: uid(), date, typeId, activityId: activity?.id || '', title: activity?.name || '', start: fromMin(a), end: fromMin(b) }));
+    }
+  );
+}
+
+let lastTap = { id: null, t: 0 };
+const isDoubleTap = (id) => {
+  const now = Date.now();
+  const dbl = lastTap.id === id && now - lastTap.t < 400;
+  lastTap = dbl ? { id: null, t: 0 } : { id, t: now };
+  return dbl;
+};
+
+// Pointer down on an existing block: erase it, select it, move it, or resize it.
+function blockPointer(e, body, el) {
+  const block = getBlock(getState(), el.dataset.blockId);
+  if (!block) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  if (view.tool === 'erase') return removeOccurrence(block);
+
+  const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
+  const resizing = !!edge;
+  const origStart = toMin(block.start);
+  const origEnd = toMin(block.end) <= origStart ? 1440 : toMin(block.end);
+  const dur = origEnd - origStart;
+  const startY = e.clientY;
+  let moved = false;
+  let date = block.date;
+  let start = origStart;
+  let end = origEnd;
+
+  trackPointer(
+    (ev) => {
+      if (!moved && Math.abs(ev.clientY - startY) < 5 && !resizing) {
+        // allow sideways moves to another day without vertical movement
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
+        if (!over || over === body) return;
+      }
+      if (!moved) {
+        moved = true;
+        el.classList.add('dragging');
+        if (!resizing) Object.assign(el.style, { left: '2px', width: 'calc(100% - 4px)' });
+      }
+      const dm = roundTo(((ev.clientY - startY) / PX_PER_HOUR) * 60, SNAP);
+      if (edge === 'bottom') {
+        end = clamp(origEnd + dm, origStart + SNAP, range.end);
+      } else if (edge === 'top') {
+        start = clamp(origStart + dm, range.start, origEnd - SNAP);
+      } else {
+        start = clamp(origStart + dm, range.start, range.end - dur);
+        end = start + dur;
+        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
+        if (over && over.dataset.date !== date) {
+          date = over.dataset.date;
+          over.append(el);
+        }
+      }
+      placeEl(el, start, end);
+    },
+    (ev) => {
+      if (ev.type === 'pointercancel') return renderWeek(rootEl);
+      if (moved && isRepeating(block)) {
+        // Moving one repeat: it becomes its own event, the rest of the series stays.
+        update((st) => { view.selectedId = detachOccurrence(st, block, { date, start: fromMin(start), end: fromMin(end) }); });
+      } else if (moved) {
+        view.selectedId = block.id;
+        editBlock(block.id, (b) => Object.assign(b, { date, start: fromMin(start), end: fromMin(end) }));
+      } else if (isDoubleTap(block.id)) {
+        // Double-click / double-tap: open it for editing with the name ready to type.
+        view.tool = null;
+        view.activityId = null;
+        view.focusName = true;
+        selectBlock(block.id);
+      } else if (!view.tool) {
+        selectBlock(view.selectedId === block.id ? null : block.id); // tap: select / unselect
+      } else if (view.tool && (view.tool !== block.typeId || (view.activityId && view.activityId !== block.activityId))) {
+        // Tapping a block with another category/activity selected switches it (length stays).
+        const activity = currentActivity();
+        editBlock(block.id, (x) => Object.assign(x, { typeId: view.tool, activityId: activity?.id || '', title: activity?.name || '' }));
+      }
+    }
+  );
+}
+
+// Pointer down on a shift: tap selects it; drag moves it (same day), or its edges change start/end.
+// Only the part on the shift's own day can be dragged; a night shift's morning part just selects it.
+function shiftPointer(e, el) {
+  const id = el.dataset.shiftId;
+  const shift = findShift(getState(), id);
+  if (!shift) return;
+  e.preventDefault();
+  e.stopPropagation();
+
+  const draggable = !el.classList.contains('continued');
+  const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
+  const origStart = toMin(shift.start);
+  const origEnd = toMin(shift.end) <= origStart ? toMin(shift.end) + 1440 : toMin(shift.end); // may run past midnight
+  const dur = origEnd - origStart;
+  const startY = e.clientY;
+  let moved = false;
+  let start = origStart;
+  let end = origEnd;
+
+  trackPointer(
+    (ev) => {
+      if (!draggable) return;
+      if (!moved && Math.abs(ev.clientY - startY) < 5) return;
+      if (!moved) { moved = true; el.classList.add('dragging'); }
+      const dm = roundTo(((ev.clientY - startY) / PX_PER_HOUR) * 60, SNAP);
+      if (edge === 'top') start = clamp(origStart + dm, 0, origEnd - SNAP);
+      else if (edge === 'bottom') end = clamp(origEnd + dm, origStart + SNAP, 1440);
+      else {
+        start = clamp(origStart + dm, 0, origEnd > 1440 ? 1440 - SNAP : 1440 - dur);
+        end = start + dur;
+      }
+      placeEl(el, start, Math.min(end, 1440));
+      const meta = el.querySelector('.seg-meta');
+      if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end % 1440)}`;
+    },
+    (ev) => {
+      if (ev.type === 'pointercancel') return renderWeek(rootEl);
+      if (!moved) return selectShift(view.selectedShiftId === id ? null : id);
+      view.selectedShiftId = shift.auto ? null : shift.id; // editShift selects a newly stored auto day
+      view.selectedId = null;
+      editShift(shift, (y) => Object.assign(y, { start: fromMin(start), end: fromMin(end % 1440) }));
+    }
+  );
+}
+
+// Drag a task from the panel onto the week: a ghost follows the pointer, a preview block
+// shows where it lands (snapped to 15 min), and dropping creates a block linked to the task.
+function startTaskDrag(e, task) {
+  e.preventDefault();
+  const len = Math.max(SNAP, Number(task.minutes) || 30);
+  const color = blockType(task.typeId).color;
+  const ghost = h('div', { class: 'task-ghost', style: { '--c': color } }, task.title);
+  const preview = h('div', { class: 'seg block preview', style: { '--c': color, left: '2px', width: 'calc(100% - 4px)' } },
+    h('span', { class: 'seg-title' }, task.title), h('span', { class: 'seg-meta' }));
+  document.body.append(ghost);
+  let target = null; // { body, start }
+
+  const moveGhost = (ev) => { ghost.style.left = `${ev.clientX + 12}px`; ghost.style.top = `${ev.clientY + 12}px`; };
+  moveGhost(e);
+  trackPointer(
+    (ev) => {
+      moveGhost(ev);
+      const body = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
+      if (!body) { preview.remove(); target = null; return; }
+      const start = clamp(roundTo(minuteAt(body, ev.clientY) - 15, SNAP), range.start, range.end - len);
+      if (preview.parentNode !== body) body.append(preview);
+      placeEl(preview, start, start + len);
+      target = { body, start };
+    },
+    (ev) => {
+      ghost.remove();
+      preview.remove();
+      if (ev.type === 'pointercancel' || !target) return;
+      const id = uid();
+      view.selectedId = id;
+      view.selectedShiftId = null;
+      update((st) => st.blocks.push({
+        id, date: target.body.dataset.date, typeId: task.typeId, activityId: '', title: '', note: task.title,
+        start: fromMin(target.start), end: fromMin(target.start + len), taskId: task.id,
+      }));
+    }
+  );
+}
+
+// The 📅 button on a task: put it on the calendar at its date and time (or, without a time,
+// in the first free gap that day). If it's already planned, jump to it instead.
+function placeTask(task) {
+  const s = getState();
+  const show = (blockId, date, startMin) => {
+    view.weekStart = startOfWeek(parse(date));
+    view.selectedId = blockId;
+    view.selectedShiftId = null;
+    view.scrollToMin = startMin;
+  };
+  const planned = plannedBlock(s, task.id);
+  if (planned) {
+    show(planned.id, planned.date, toMin(planned.start));
+    return renderWeek(rootEl);
+  }
+  if (!task.due) return;
+  const len = Math.max(SNAP, Number(task.minutes) || 15);
+  let start = task.time ? toMin(task.time) : null;
+  if (start == null) {
+    const gap = freeGaps(s, daySegments(s, task.due)).find((g) => g.end - g.start >= len);
+    start = gap ? gap.start : toMin(s.settings.freeStart);
+  }
+  start = clamp(start, 0, 1440 - len);
+  const id = uid();
+  show(id, task.due, start);
+  update((st) => st.blocks.push({
+    id, date: task.due, typeId: task.typeId, activityId: '', title: '', note: task.title,
+    start: fromMin(start), end: fromMin(start + len), taskId: task.id,
+  }));
+}
+
+// "Left over" in the planning panel: move a task to the same weekday in the week on screen
+// (not earlier than today) and put it on the calendar there.
+function replanTask(task) {
+  const s = getState();
+  const old = plannedBlock(s, task.id);
+  const ref = parse(old?.date || task.due || iso(today()));
+  let due = iso(addDays(view.weekStart, (ref.getDay() + 6) % 7));
+  if (due < iso(today())) due = iso(today());
+  update((st) => {
+    const t = st.tasks.find((x) => x.id === task.id);
+    if (t) t.due = due;
+    if (old) st.blocks = st.blocks.filter((b) => b.id !== old.id);
+  }, { quiet: true });
+  placeTask(getState().tasks.find((x) => x.id === task.id));
+}
+
+// How many times a category is planned in the week on screen (for weekly goals).
+function weekCount(s, typeId) {
+  const days = new Set(Array.from({ length: 7 }, (_, i) => iso(addDays(view.weekStart, i))));
+  return [...days].flatMap((d) => blocksOn(s, d)).filter((b) => b.typeId === typeId).length;
+}
+
+function onBodyDown(e) {
+  if (e.button !== 0) return;
+  const body = e.currentTarget;
+  const blockEl = e.target.closest('.seg.block');
+  if (blockEl) return blockPointer(e, body, blockEl);
+  const shiftEl = !view.tool && e.target.closest('.seg.shift');
+  if (shiftEl) return shiftPointer(e, shiftEl);
+  if (view.selectedId || view.selectedShiftId || view.addShiftDate || view.selectedAllDay) return selectBlock(null); // tap elsewhere closes the toolbar
+  if (view.tool && view.tool !== 'erase') stampPointer(e, body);
+}
+
+window.addEventListener('pointerdown', (e) => {
+  if (view.viewMenu && rootEl?.isConnected && !e.target.closest('.view-menu-wrap')) {
+    view.viewMenu = false;
+    renderWeek(rootEl);
+  }
+});
+
+window.addEventListener('keydown', (e) => {
+  if (!rootEl?.isConnected) return;
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if (view.selectedAllDay && !typing && (e.key === 'Delete' || e.key === 'Backspace')) {
+    const id = view.selectedAllDay;
+    view.selectedAllDay = null;
+    update((st) => (st.allDay = st.allDay.filter((x) => x.id !== id)));
+    return;
+  }
+  if (view.selectedId && !typing && (e.key === 'Delete' || e.key === 'Backspace')) {
+    const b = getBlock(getState(), view.selectedId);
+    if (b) removeOccurrence(b);
+    return;
+  }
+  if (e.key === 'Escape' && (view.selectedId || view.selectedShiftId || view.addShiftDate || view.selectedAllDay)) {
+    selectBlock(null);
+    return;
+  }
+  if (e.key === 'Escape' && view.tool) {
+    view.tool = null;
+    view.activityId = null;
+    renderWeek(rootEl);
+  }
+});
+
+// Toolbar from a day's "+": tap a shift type to add it (with its usual location);
+// the new shift is then selected, so location and times can be adjusted right away.
+function addShiftToolbar(date, dayIndex) {
+  const s = getState();
+  const add = (t) => {
+    const id = uid();
+    view.addShiftDate = null;
+    view.selectedShiftId = id;
+    update((st) => st.shifts.push({ id, date, typeId: t.id, start: t.start, end: t.end, locationId: t.locationId || '' }));
+  };
+  return toolbarShell(toMin(s.settings.freeStart), dayIndex, '#475569',
+    h('div', { class: 'tb-row' }, h('strong', {}, `Add a shift · ${fmtDay(parse(date))} ${fmtDayNum(parse(date))}`)),
+    h('div', { class: 'tb-row' },
+      s.shiftTypes.map((t) => h('button', {
+        class: 'tb-chip shift-chip-btn', style: { '--c': locationColor(t.locationId) },
+        title: t.locationId ? `Usually at ${locationName(t.locationId)}` : '',
+        onclick: () => add(t),
+      }, `${t.name} `, h('span', { class: 'muted' }, `${t.start}–${t.end}`)))),
+    h('div', { class: 'tb-row tb-actions' },
+      h('span', { class: 'muted' }, 'You can change location and times afterwards.'),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => openAddShift(null) }, '✕'))
+  );
+}
+
+// ----- all-day & multi-day events -----
+// A strip under the day headers. Tap an empty spot (or drag across days) to add one;
+// tap a bar to edit its name, category and dates.
+
+const allDayColor = (e) => (e.typeId ? blockType(e.typeId).color : '#64748b');
+const editAllDay = (id, fn) => update((st) => { const e = st.allDay.find((x) => x.id === id); if (e) fn(e); });
+
+function allDayPointer(e) {
+  if (e.button !== 0) return;
+  const strip = e.currentTarget;
+  const bar = e.target.closest('.ad-bar');
+  if (bar) {
+    e.stopPropagation();
+    const id = bar.dataset.adId;
+    view.selectedAllDay = view.selectedAllDay === id ? null : id;
+    view.selectedId = null; view.selectedShiftId = null; view.addShiftDate = null;
+    return renderWeek(rootEl);
+  }
+  const hit = e.target.closest('.ad-hit');
+  if (!hit) return;
+  if (view.selectedAllDay || view.selectedId || view.selectedShiftId) return selectBlock(null);
+  e.preventDefault();
+  const a = hit.dataset.date;
+  let b = a;
+  const mark = () => strip.querySelectorAll('.ad-hit').forEach((el) => {
+    const d = el.dataset.date;
+    el.classList.toggle('sel', d >= (a < b ? a : b) && d <= (a < b ? b : a));
+  });
+  mark();
+  trackPointer(
+    (ev) => {
+      const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.ad-hit');
+      if (over && over.dataset.date !== b) { b = over.dataset.date; mark(); }
+    },
+    (ev) => {
+      if (ev.type === 'pointercancel') return renderWeek(rootEl);
+      const id = uid();
+      view.selectedAllDay = id;
+      view.focusAllDay = true;
+      update((st) => st.allDay.push({ id, title: '', start: a < b ? a : b, end: a < b ? b : a, typeId: '' }));
+    }
+  );
+}
+
+function allDayToolbar(ev, startIndex) {
+  const s = getState();
+  const shiftDate = (key, n) => editAllDay(ev.id, (x) => {
+    x[key] = iso(addDays(parse(x[key]), n));
+    if (x.end < x.start) { if (key === 'start') x.end = x.start; else x.start = x.end; }
+  });
+  const dateCtl = (label, key) => h('div', { class: 'tb-time' },
+    h('span', { class: 'tb-label' }, label),
+    h('button', { class: 'tb-btn', title: 'One day earlier', onclick: () => shiftDate(key, -1) }, '‹'),
+    h('span', { class: 'tb-value' }, `${fmtDay(parse(ev[key]))} ${fmtDayNum(parse(ev[key]))}`),
+    h('button', { class: 'tb-btn', title: 'One day later', onclick: () => shiftDate(key, 1) }, '›'));
+  const days = Math.round((parse(ev.end) - parse(ev.start)) / 86400000) + 1;
+  return h('div', {
+    class: `block-toolbar ad-toolbar ${startIndex <= 3 ? 'from-left' : 'from-right'}`,
+    style: { '--c': allDayColor(ev), ...(startIndex <= 3 ? { left: `calc(${(startIndex / 7) * 100}% + 4px)` } : { right: '4px' }) },
+    onpointerdown: (e) => e.stopPropagation(),
+  },
+    h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, 'Name'),
+      h('input', {
+        class: 'tb-note ad-name', type: 'text', value: ev.title, maxlength: 60, placeholder: 'e.g. Urlaub, Kongress, Mum’s birthday',
+        onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') e.target.blur(); },
+        onchange: (e) => editAllDay(ev.id, (x) => (x.title = e.target.value.trim())),
+      })),
+    h('div', { class: 'tb-row tb-cats' },
+      [{ id: '', name: 'No category', color: '#64748b' }, ...s.blockTypes].map((t) => h('button', {
+        class: `tb-cat ${(ev.typeId || '') === t.id ? 'active' : ''}`, style: { '--c': t.color },
+        onclick: () => editAllDay(ev.id, (x) => (x.typeId = t.id)),
+      }, t.name))),
+    h('div', { class: 'tb-row' }, dateCtl('From', 'start'), dateCtl('To', 'end'), h('span', { class: 'muted small' }, days > 1 ? `${days} days` : '1 day')),
+    h('div', { class: 'tb-row tb-actions' },
+      h('span', { class: 'muted small' }, 'All-day events don’t take away free time.'),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'tb-btn wide danger', onclick: () => { view.selectedAllDay = null; update((st) => (st.allDay = st.allDay.filter((x) => x.id !== ev.id))); } }, 'Delete'),
+      h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => selectBlock(null) }, '✕'))
+  );
+}
+
+function allDayStrip(s, days) {
+  const keys = days.map(iso);
+  const first = keys[0];
+  const last = keys[6];
+  const evs = s.allDay.filter((e) => e.end >= first && e.start <= last)
+    .sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end));
+  const laneEnds = [];
+  const placed = evs.map((e) => {
+    const a = keys.indexOf(e.start < first ? first : e.start);
+    const b = keys.indexOf(e.end > last ? last : e.end);
+    let lane = laneEnds.findIndex((end) => end < a);
+    if (lane === -1) { lane = laneEnds.length; laneEnds.push(-1); }
+    laneEnds[lane] = b;
+    return { e, a, b, lane };
+  });
+  const rows = laneEnds.length + 1; // always one empty row to add another
+  const selected = placed.find((p) => p.e.id === view.selectedAllDay);
+  return h('div', { class: 'allday', style: { gridTemplateRows: `repeat(${rows}, 22px)` }, onpointerdown: allDayPointer },
+    keys.map((k, i) => h('div', { class: 'ad-hit', dataset: { date: k }, title: 'Tap or drag across days to add an all-day event', style: { gridColumn: `${i + 1}`, gridRow: `1 / span ${rows}` } })),
+    placed.map(({ e, a, b, lane }) => h('div', {
+      class: `ad-bar ${view.selectedAllDay === e.id ? 'selected' : ''} ${e.start < first ? 'cont-l' : ''} ${e.end > last ? 'cont-r' : ''}`,
+      dataset: { adId: e.id },
+      style: { gridColumn: `${a + 1} / ${b + 2}`, gridRow: `${lane + 1}`, '--c': allDayColor(e) },
+      title: `${e.title || 'Untitled'} · ${e.start === e.end ? fmtDayNum(parse(e.start)) : `${fmtDayNum(parse(e.start))} – ${fmtDayNum(parse(e.end))}`}`,
+    }, e.start < first ? '‹ ' : '', e.title || 'Untitled', e.end > last ? ' ›' : '')),
+    selected ? allDayToolbar(selected.e, selected.a) : null
+  );
+}
+
+// ----- rendering -----
+
+function segmentEl(seg) {
+  if (seg.end <= range.start || seg.start >= range.end) return null; // entirely in hidden hours
+  if (seg.start < range.start) seg = { ...seg, start: range.start, continued: true };
+  if (seg.end > range.end) seg = { ...seg, end: range.end, continues: true };
+  const top = yFor(seg.start);
+  const height = Math.max(pxFor(seg.end - seg.start), 18);
+  const width = 100 / seg.lanes;
+  const pos = { top: `${top}px`, height: `${height}px`, left: `calc(${seg.lane * width}% + 2px)`, width: `calc(${width}% - 4px)` };
+
+  if (seg.kind === 'shift') {
+    const x = seg.item;
+    const t = shiftType(x.typeId);
+    const loc = locationName(x.locationId);
+    const shiftId = x.auto ? `auto-${x.date}` : x.id;
+    return h('div', {
+      class: `seg shift ${seg.continued ? 'continued' : ''} ${seg.continues ? 'continues' : ''} ${view.selectedShiftId === shiftId ? 'selected' : ''}`,
+      dataset: { shiftId },
+      style: { ...pos, background: shiftColor(x), '--c': shiftColor(x) },
+      title: `${t.name} ${x.start}–${x.end}${loc ? ' · ' + loc : ''}`,
+    },
+      seg.continued ? null : h('div', { class: 'resize-top', title: 'Drag to change the start' }),
+      h('span', { class: 'seg-title' }, seg.continued ? `↳ ${t.name}` : t.name, x.auto ? h('span', { class: 'auto-mark', title: 'Added automatically' }, ' · auto') : null),
+      h('span', { class: 'seg-meta' }, `${x.start}–${x.end}`),
+      loc ? h('span', { class: 'seg-meta' }, `📍 ${loc}`) : null,
+      seg.continued || seg.continues ? null : h('div', { class: 'resize', title: 'Drag to change the end' })
+    );
+  }
+
+  const b = seg.item;
+  const t = blockType(b.typeId);
+  const task = b.taskId ? getState().tasks.find((x) => x.id === b.taskId) : null;
+  const short = seg.end - seg.start <= 30; // too short for two lines: one compact line instead
+  if (short) {
+    return h('div', {
+      class: `seg block short ${view.selectedId === b.id ? 'selected' : ''} ${task?.done ? 'task-done' : ''}`,
+      dataset: { blockId: b.id },
+      style: { ...pos, '--c': t.color },
+      title: blockTitle(b, t),
+    },
+      h('div', { class: 'resize-top' }),
+      h('span', { class: 'seg-title' }, h('span', { class: 'seg-time' }, b.start), ' ', task ? (task.done ? '✓ ' : '☐ ') : '', blockLabel(b)),
+      h('div', { class: 'resize' })
+    );
+  }
+  return h('div', {
+    class: `seg block ${view.selectedId === b.id ? 'selected' : ''} ${task?.done ? 'task-done' : ''}`,
+    dataset: { blockId: b.id },
+    style: { ...pos, '--c': t.color },
+    title: blockTitle(b, t),
+  },
+    h('div', { class: 'resize-top', title: 'Drag to change the start' }),
+    h('span', { class: 'seg-title' }, task ? (task.done ? '✓ ' : '☐ ') : '', blockLabel(b),
+      isRepeating(b) ? h('span', { class: 'rep-mark', title: 'Repeats' }, ' ↻') : null,
+      b.info ? h('span', { class: 'rep-mark', title: b.info }, ' 📝') : null),
+    h('span', { class: 'seg-meta' }, `${b.start}–${b.end}`),
+    b.place ? h('span', { class: 'seg-meta seg-place' }, `📍 ${b.place}`) : null,
+    b.note && !task ? h('span', { class: 'seg-meta' }, activityName(b)) : null,
+    h('div', { class: 'resize', title: 'Drag to change the end' })
+  );
+}
+
+// Hover text for an event: name, time, and location / notes when there are any.
+const blockTitle = (b, t) => [`${t.name}: ${blockLabel(b)} ${b.start}–${b.end}`, b.place && `📍 ${b.place}`, b.info].filter(Boolean).join('\n');
+
+function gapEl(gap) {
+  const dur = gap.end - gap.start;
+  if (dur < 45) return null;
+  return h('div', { class: 'seg free', style: { top: `${yFor(Math.max(gap.start, range.start))}px`, height: `${pxFor(Math.min(gap.end, range.end) - Math.max(gap.start, range.start))}px` } },
+    h('span', { class: 'free-label' }, `${fmtDur(dur)} free`));
+}
+
+// ----- edit toolbar for the selected block -----
+
+const REPEATS = [['day', 'Daily'], ['week', 'Weekly'], ['2weeks', '2 weeks'], ['month', 'Monthly']];
+
+function blockToolbar(b, dayIndex) {
+  const s = getState();
+  const linkedTask = b.taskId ? s.tasks.find((x) => x.id === b.taskId) : null;
+  const cat = blockType(b.typeId);
+  const st = toMin(b.start);
+  const en = toMin(b.end) <= st ? 1440 : toMin(b.end);
+  const nudge = (which, d) => editBlock(b.id, (x) => {
+    if (which === 'start') x.start = fromMin(clamp(st + d, 0, en - SNAP));
+    else x.end = fromMin(clamp(en + d, st + SNAP, 1440));
+  });
+  const duplicate = (days) => {
+    const id = uid();
+    if (days === 1) view.selectedId = id; // the copy is visible this week, so select it
+    const { repeat, skip, seriesId, ...single } = b; // a copy is a one-off event
+    update((state) => state.blocks.push({ ...single, id, date: iso(addDays(parse(b.date), days)) }));
+  };
+  const series = s.blocks.find((x) => x.id === seriesIdOf(b.id));
+  const every = series?.repeat?.every || '';
+  const setRepeat = (v) => editBlock(b.id, (x) => {
+    if (!v) { delete x.repeat; delete x.skip; } else x.repeat = { every: v, until: x.repeat?.until || '' };
+  });
+  const timeCtl = (label, which, value) =>
+    h('div', { class: 'tb-time' },
+      label ? h('span', { class: 'tb-label' }, label) : null,
+      h('button', { class: 'tb-btn', title: `${SNAP} min earlier`, onclick: () => nudge(which, -SNAP) }, '−'),
+      h('span', { class: 'tb-value' }, fromMin(value)),
+      h('button', { class: 'tb-btn', title: `${SNAP} min later`, onclick: () => nudge(which, SNAP) }, '+'));
+  // Rename: typing a name stores it on the block; clearing it goes back to the activity name.
+  const name = h('input', {
+    class: 'tb-note', type: 'text', placeholder: activityName(b), value: blockLabel(b), maxlength: 60, 'aria-label': 'Name',
+    onfocus: (e) => e.target.select(),
+    onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = blockLabel(b); e.target.blur(); } },
+    onchange: (e) => editBlock(b.id, (x) => {
+      const v = e.target.value.trim();
+      x.note = v === activityName(x) ? '' : v;
+    }),
+  });
+
+  return toolbarShell(st, dayIndex, cat.color,
+    h('div', { class: 'tb-row tb-cats' },
+      s.blockTypes.map((t) => h('button', {
+        class: `tb-cat ${t.id === b.typeId ? 'active' : ''}`, style: { '--c': t.color }, title: t.name,
+        onclick: () => editBlock(b.id, (x) => { if (x.typeId !== t.id) Object.assign(x, { typeId: t.id, activityId: '', title: '' }); }),
+      }, t.name))),
+    cat.activities.length ? h('div', { class: 'tb-row' },
+      cat.activities.map((a) => h('button', {
+        class: `tb-chip ${a.id === b.activityId ? 'active' : ''}`,
+        onclick: () => editBlock(b.id, (x) => Object.assign(x, { activityId: a.id, title: a.name })),
+      }, a.name))) : null,
+    h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, 'Name'), name),
+    // Location and notes: hidden behind one small link until used.
+    b.place || b.info || view.moreFor === seriesIdOf(b.id)
+      ? [h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, '📍'),
+          h('input', {
+            class: 'tb-note tb-place', type: 'text', value: b.place || '', maxlength: 80, placeholder: 'Location', 'aria-label': 'Location',
+            onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+            onchange: (e) => editBlock(b.id, (x) => { x.place = e.target.value.trim(); if (!x.place) delete x.place; if (!x.place && !x.info) view.moreFor = null; }),
+          })),
+        h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, '📝'),
+          h('textarea', {
+            class: 'tb-note tb-info', rows: 2, maxlength: 500, placeholder: 'Notes, address, what to bring…', 'aria-label': 'Notes',
+            onchange: (e) => editBlock(b.id, (x) => { x.info = e.target.value.trim(); if (!x.info) delete x.info; if (!x.place && !x.info) view.moreFor = null; }),
+          }, b.info || ''))]
+      : h('div', { class: 'tb-row' },
+        h('button', { class: 'link-btn tb-more', onclick: () => { view.moreFor = seriesIdOf(b.id); view.focusPlace = true; renderWeek(rootEl); } }, '+ Location & notes')),
+    linkedTask ? h('div', { class: 'tb-row tb-task' },
+      h('span', { class: 'tb-label' }, 'Task'),
+      h('span', { class: 'tb-task-title' }, linkedTask.title),
+      h('button', { class: `tb-btn wide ${linkedTask.done ? 'on' : ''}`, onclick: () => setTaskDone(linkedTask.id, !linkedTask.done) },
+        linkedTask.done ? '✓ Done' : 'Mark done')) : null,
+    // One line: Start, End, then the Repeat switch.
+    h('div', { class: 'tb-row tb-time-row' },
+      timeCtl('Start', 'start', st), timeCtl('End', 'end', en),
+      linkedTask ? null : h('button', { class: 'tb-switch', role: 'switch', 'aria-checked': String(!!every), title: every ? 'Repeats · tap to make it a one-off' : 'Repeat this event', onclick: () => setRepeat(every ? '' : 'week') },
+        h('span', { class: `switch ${every ? 'on' : ''}` }), '↻')),
+    every ? h('div', { class: 'tb-row tb-repeat' },
+      REPEATS.map(([v, label]) => h('button', { class: `tb-chip ${every === v ? 'active' : ''}`, onclick: () => setRepeat(v) }, label)),
+      h('label', { class: 'tb-until' }, 'until',
+        h('input', { type: 'date', value: series.repeat.until || '', min: series.date,
+          onchange: (e) => editBlock(b.id, (x) => (x.repeat.until = e.target.value)) }))) : null,
+    every ? h('div', { class: 'tb-row muted small' }, 'Changes apply to every repeat · drag to move just this one') : null,
+    h('div', { class: 'tb-row tb-actions' },
+      every ? null : h('button', { class: 'tb-btn wide', title: 'Copy to the next day', onclick: () => duplicate(1) }, '⧉ +1 day'),
+      every ? null : h('button', { class: 'tb-btn wide', title: 'Copy to the same day next week', onclick: () => duplicate(7) }, '⧉ +1 week'),
+      h('span', { class: 'spacer' }),
+      every
+        ? [h('button', { class: 'tb-btn wide danger', title: 'Delete only this date (or press Delete)', onclick: () => removeOccurrence(b) }, 'Delete this one'),
+           h('button', { class: 'tb-btn wide danger', title: 'Delete the whole series', onclick: () => removeSeries(b) }, 'Delete all')]
+        : h('button', { class: 'tb-btn wide danger', title: 'Delete (or press Delete)', onclick: () => removeOccurrence(b) }, 'Delete'),
+      h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => selectBlock(null) }, '✕'))
+  );
+}
+
+// Floating panel next to the selected item (docked at the bottom on narrow screens).
+// Opens on the side with more room: right of Mon–Thu, left of Fri–Sun.
+function toolbarShell(top, dayIndex, color, ...rows) {
+  return h('div', {
+    class: `block-toolbar ${dayIndex <= 3 ? 'right' : 'left'}`,
+    style: { top: `${yFor(clamp(top, range.start, range.end - 120))}px`, '--c': color },
+    onpointerdown: (e) => e.stopPropagation(),
+  }, ...rows);
+}
+
+const timeButtons = (label, value, onNudge) =>
+  h('div', { class: 'tb-time' },
+    h('span', { class: 'tb-label' }, label),
+    h('button', { class: 'tb-btn', title: `${SNAP} min earlier`, onclick: () => onNudge(-SNAP) }, '−'),
+    h('span', { class: 'tb-value' }, fromMin(value % 1440)),
+    h('button', { class: 'tb-btn', title: `${SNAP} min later`, onclick: () => onNudge(SNAP) }, '+'));
+
+// ----- edit toolbar for the selected shift -----
+
+function shiftToolbar(x, dayIndex) {
+  const s = getState();
+  const t = shiftType(x.typeId);
+  const st = toMin(x.start);
+  const en = toMin(x.end) <= st ? toMin(x.end) + 1440 : toMin(x.end); // night shifts end the next day
+  const nudgeStart = (d) => editShift(x, (y) => (y.start = fromMin(clamp(st + d, 0, en - SNAP))));
+  const nudgeEnd = (d) => editShift(x, (y) => (y.end = fromMin(clamp(en + d, st + SNAP, st + 1440) % 1440)));
+
+  return toolbarShell(st, dayIndex, shiftColor(x),
+    x.auto ? h('div', { class: 'tb-row muted' }, 'Added automatically. Changes apply to this day only.') : null,
+    h('div', { class: 'tb-row' },
+      s.shiftTypes.map((type) => h('button', {
+        class: `tb-chip shift-chip-btn ${type.id === x.typeId ? 'active' : ''}`, style: { '--c': shiftColor(x) },
+        title: `${type.start}–${type.end}`,
+        // Switching type takes over that type's usual times.
+        onclick: () => editShift(x, (y) => Object.assign(y, { typeId: type.id, start: type.start, end: type.end })),
+      }, type.name))),
+    h('div', { class: 'tb-row' },
+      h('span', { class: 'tb-label' }, '📍'),
+      [{ id: '', name: 'None' }, ...s.locations].map((l) => h('button', {
+        class: `tb-chip shift-chip-btn ${(x.locationId || '') === l.id ? 'active' : ''}`, style: { '--c': l.color || '#9aa5b5' },
+        onclick: () => editShift(x, (y) => (y.locationId = l.id)),
+      }, l.name))),
+    h('div', { class: 'tb-row' }, timeButtons('Start', st, nudgeStart), timeButtons('End', en, nudgeEnd)),
+    h('div', { class: 'tb-row tb-actions' },
+      h('span', { class: 'spacer' }),
+      x.auto ? h('button', { class: 'tb-btn wide', title: 'Take this day as vacation', onclick: () => { view.selectedShiftId = null; update((st) => { if (!st.vacation.includes(x.date)) st.vacation.push(x.date); }); } }, '🌴 Urlaub') : null,
+      h('button', { class: 'tb-btn wide danger', onclick: () => removeShift(x) }, x.auto ? 'Mark day off' : 'Delete'),
+      h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => selectShift(null) }, '✕'))
+  );
+}
+
+// Category buttons (go in the toolbar row) and, while a category is picked, its activities.
+function stampControls(root) {
+  const s = getState();
+  const pick = (id) => {
+    view.tool = view.tool === id && !view.activityId ? null : id;
+    view.activityId = null;
+    renderWeek(root);
+  };
+  const pickActivity = (id) => { view.activityId = view.activityId === id ? null : id; renderWeek(root); };
+  const cat = view.tool && view.tool !== 'erase' ? blockType(view.tool) : null;
+  const activity = cat ? currentActivity() : null;
+
+  const cats = h('div', { class: 'stampbar', title: 'Pick a category, then tap or drag on the week' },
+    h('span', { class: 'stamp-label' }, 'Plan'),
+    s.blockTypes.map((t) =>
+      h('button', { class: `pal-btn small ${view.tool === t.id ? 'active' : ''}`, style: { '--c': t.color }, onclick: () => pick(t.id),
+        title: t.goal ? `${t.name}: ${weekCount(s, t.id)} of ${t.goal} this week` : undefined },
+        h('span', { class: 'swatch' }), t.name,
+        t.goal ? h('span', { class: `goal-count ${weekCount(s, t.id) >= t.goal ? 'met' : ''}` },
+          weekCount(s, t.id) >= t.goal ? `✓ ${weekCount(s, t.id)}/${t.goal}` : `${weekCount(s, t.id)}/${t.goal}`) : null)),
+    h('button', { class: `pal-btn small eraser ${view.tool === 'erase' ? 'active' : ''}`, title: 'Erase: tap blocks to remove them', onclick: () => pick('erase') }, '⌫'));
+
+  // Only shown while stamping; the hint is one short line at the end of it.
+  const hint = view.tool === 'erase'
+    ? 'Tap a block to remove it · Esc to stop'
+    : activity ? `Tap = ${fmtDur(activity.minutes)} · drag = any length · Esc to stop` : 'Tap = 1h · drag = any length · Esc to stop';
+  const sub = view.tool
+    ? h('div', { class: 'activitybar', style: { '--c': cat?.color || '#94a3b8' } },
+      cat ? cat.activities.map((a) =>
+        h('button', { class: `act-btn ${view.activityId === a.id ? 'active' : ''}`, onclick: () => pickActivity(a.id) },
+          a.name, h('span', { class: 'act-len' }, fmtDur(Number(a.minutes) || 0)))) : null,
+      cat ? h('a', { class: 'act-edit', href: '#settings', onclick: () => openSettingsTab('categories'), title: 'Add or change activities and their standard length' }, cat.activities.length ? 'Edit…' : '+ Add activities in Settings') : null,
+      h('span', { class: 'spacer' }),
+      h('span', { class: 'muted small' }, hint))
+    : null;
+  return { cats, sub };
+}
+
+// Jump to the week containing a date (used by the Month view).
+export function showWeekOf(dateStr) {
+  view.weekStart = startOfWeek(parse(dateStr));
+  view.scrolled = false;
+  location.hash = '#week';
+}
+
+export function renderWeek(root) {
+  rootEl = root;
+  const s = getState();
+  const prevPx = PX_PER_HOUR;
+  PX_PER_HOUR = DENSITY[s.settings.density] || DENSITY.normal;
+  SNAP = [5, 15, 30].includes(Number(s.settings.snap)) ? Number(s.settings.snap) : 15;
+  if (prevPx !== PX_PER_HOUR) view.scrolled = false; // re-centre after a density change
+  if (view.tool && view.tool !== 'erase' && !s.blockTypes.some((t) => t.id === view.tool)) view.tool = null;
+  if (view.activityId && !currentActivity()) view.activityId = null;
+  const selected = getBlock(s, view.selectedId);
+  if (!selected) view.selectedId = null;
+  const selectedShift = findShift(s, view.selectedShiftId);
+  if (!selectedShift) view.selectedShiftId = null;
+  const ws = view.weekStart;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const now = iso(today());
+
+  range = { start: 0, end: 1440 };
+  if (s.settings.hideNight) {
+    // Free-time window, widened to the hour around any event planned outside it this week.
+    const dayKeys = new Set(days.map(iso));
+    let a = toMin(s.settings.freeStart);
+    let b = toMin(s.settings.freeEnd) || 1440;
+    for (const x of [...dayKeys].flatMap((d) => blocksOn(s, d))) {
+      a = Math.min(a, toMin(x.start));
+      b = Math.max(b, toMin(x.end) <= toMin(x.start) ? 1440 : toMin(x.end));
+    }
+    range = { start: Math.floor(a / 60) * 60, end: Math.min(1440, Math.ceil(b / 60) * 60) };
+  }
+
+  const stamp = stampControls(root);
+  // Display options live in their own small menu, apart from the category buttons.
+  const switchRow = (label, detail, on, onclick) =>
+    h('button', { class: 'menu-switch', role: 'switch', 'aria-checked': String(on), onclick },
+      h('span', { class: 'menu-switch-text' }, label, h('span', { class: 'muted small' }, detail)),
+      h('span', { class: `switch ${on ? 'on' : ''}` }));
+  const viewMenu = h('div', { class: 'view-menu-wrap' },
+    h('button', { class: `btn view-menu-btn ${view.viewMenu ? 'open' : ''}`, onclick: () => { view.viewMenu = !view.viewMenu; renderWeek(root); } }, 'View ▾'),
+    view.viewMenu ? h('div', { class: 'view-menu' },
+      switchRow('Free time labels', 'Hours free in each gap', s.settings.showFree !== false, () => update((st) => (st.settings.showFree = st.settings.showFree === false))),
+      switchRow('Night hours', `${s.settings.freeEnd}–${s.settings.freeStart}`, !s.settings.hideNight,
+        () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); })
+    ) : null);
+  const toolbar = h('div', { class: 'toolbar' },
+    h('button', { class: 'btn', onclick: () => { view.weekStart = addDays(ws, -7); renderWeek(root); } }, '‹'),
+    h('button', { class: 'btn', onclick: () => { view.weekStart = startOfWeek(today()); view.scrolled = false; renderWeek(root); } }, 'Today'),
+    h('button', { class: 'btn', onclick: () => { view.weekStart = addDays(ws, 7); renderWeek(root); } }, '›'),
+    h('h2', { class: 'toolbar-title' }, fmtWeekRange(ws), h('span', { class: 'muted small' }, ` · W${weekNumber(ws)}`)),
+    h('span', { class: 'spacer' }),
+    stamp.cats,
+    h('span', { class: 'toolbar-sep' }),
+    h('button', {
+      class: `btn tasks-btn ${s.settings.showPlan ? 'open' : ''}`, title: 'Plan the week: goals, free time and tasks',
+      onclick: () => {
+        // On Fri–Sun, planning from the current week jumps to next week.
+        if (!s.settings.showPlan && nextWeekNeedsPlan(s, startOfWeek(today())) && iso(ws) === iso(startOfWeek(today()))) view.weekStart = addDays(ws, 7);
+        update((st) => { st.settings.showPlan = !st.settings.showPlan; if (st.settings.showPlan) st.settings.showTasks = false; });
+      },
+    }, '🗓 Plan', nextWeekNeedsPlan(s, startOfWeek(today())) ? h('span', { class: 'plan-dot', title: 'Next week isn’t planned yet' }) : null),
+    h('button', {
+      class: `btn tasks-btn ${s.settings.showTasks ? 'open' : ''}`, title: 'Show or hide your tasks',
+      onclick: () => update((st) => { st.settings.showTasks = !st.settings.showTasks; if (st.settings.showTasks) st.settings.showPlan = false; }),
+    }, '☑ Tasks', h('span', { class: 'tasks-count' }, s.tasks.filter((t) => !t.done).length || '')),
+    viewMenu
+  );
+
+  let weekFree = 0;
+  const cols = days.map((d) => {
+    const ds = iso(d);
+    const segs = daySegments(s, ds);
+    const gaps = freeGaps(s, segs);
+    const free = gaps.reduce((a, g) => a + g.end - g.start, 0);
+    weekFree += free;
+    const holiday = berlinHoliday(ds);
+    const off = isDayOff(s, ds);
+
+    const header = h('div', { class: `day-head ${ds === now ? 'today' : ''} ${isWeekend(d) ? 'weekend' : ''}` },
+      h('div', { class: 'day-name' }, fmtDay(d), ' ', h('strong', {}, fmtDayNum(d))),
+      h('div', { class: 'day-tags' },
+        h('span', { class: 'day-free' }, free ? `${fmtDur(free)} free` : 'no free time'),
+        off && isVacation(s, ds) ? h('span', { class: 'tag vacation', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'tag off', title: 'Marked off' }, 'Off') : null,
+        holiday ? h('span', { class: 'tag holiday', title: holiday }, holiday) : null,
+        off ? h('button', { class: 'add-shift', title: 'Undo day off', onclick: () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== ds); st.vacation = st.vacation.filter((x) => x !== ds); }) }, '↺') : null,
+        h('button', { class: `add-shift ${view.addShiftDate === ds ? 'active' : ''}`, title: 'Add a shift on this day', onclick: () => openAddShift(ds) }, '+')
+      )
+    );
+
+    const body = h('div', { class: 'day-body', dataset: { date: ds }, style: { height: `${pxFor(range.end - range.start)}px` }, onpointerdown: onBodyDown },
+      s.settings.showFree !== false ? gaps.map(gapEl) : null,
+      layoutLanes(segs).map(segmentEl)
+    );
+    const dayIndex = days.findIndex((x) => iso(x) === ds);
+    if (selected && selected.date === ds) body.append(blockToolbar(selected, dayIndex));
+    if (selectedShift && selectedShift.date === ds) body.append(shiftToolbar(selectedShift, dayIndex));
+    if (view.addShiftDate === ds) body.append(addShiftToolbar(ds, dayIndex));
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    if (ds === now && nowMin >= range.start && nowMin <= range.end) {
+      body.append(h('div', { class: 'now-line', style: { top: `${yFor(nowMin)}px` } }));
+    }
+    return { header, body };
+  });
+
+  const firstHour = Math.ceil(range.start / 60);
+  const hours = h('div', { class: 'hours', style: { height: `${pxFor(range.end - range.start)}px` } },
+    Array.from({ length: Math.floor(range.end / 60) - firstHour + 1 }, (_, i) => firstHour + i)
+      .filter((hr) => hr * 60 > range.start && hr < 24)
+      .map((hr) => h('div', { class: 'hour-label', style: { top: `${yFor(hr * 60)}px` } }, `${String(hr).padStart(2, '0')}:00`))
+  );
+
+  const scroller = h('div', { class: 'week-scroll' },
+    h('div', { class: 'week-grid' },
+      h('div', { class: 'corner' }, h('div', { class: 'muted small' }, `${fmtDur(weekFree)}`), h('div', { class: 'muted small' }, 'free')),
+      cols.map((c) => c.header),
+      h('div', { class: 'ad-label muted small' }, 'All day'),
+      allDayStrip(s, days),
+      hours,
+      cols.map((c) => c.body)
+    )
+  );
+
+  const prevTop = root.querySelector('.week-scroll')?.scrollTop;
+  const panel = s.settings.showPlan
+    ? planPanel({
+      weekStart: ws,
+      onPickCategory: (id) => { view.tool = id; view.activityId = null; renderWeek(root); },
+      onPlaceTask: placeTask,
+      onReplan: replanTask,
+      onOpenTasks: () => update((st) => { st.settings.showTasks = true; st.settings.showPlan = false; }),
+      onClose: () => update((st) => (st.settings.showPlan = false)),
+    })
+    : s.settings.showTasks
+      ? taskPanel({ onDragStart: startTaskDrag, onPlace: placeTask, onClose: () => update((st) => (st.settings.showTasks = false)) })
+      : null;
+  root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
+    toolbar, stamp.sub, h('div', { class: 'week-main' }, scroller, panel)));
+
+  // Keep the scroll position across re-renders; start around 07:00 the first time.
+  // The all-day strip sticks right under the day headers.
+  const headH = scroller.querySelector('.day-head')?.offsetHeight || 0;
+  scroller.querySelector('.week-grid').style.setProperty('--head-h', `${headH}px`);
+  if (view.focusAllDay) { view.focusAllDay = false; scroller.querySelector('.ad-name')?.focus(); }
+  if (view.focusName) { view.focusName = false; scroller.querySelector('.block-toolbar .tb-note')?.focus(); }
+  if (view.focusPlace) { view.focusPlace = false; scroller.querySelector('.block-toolbar .tb-place')?.focus(); }
+
+  if (view.scrollToMin != null) {
+    // Bring a just-placed or just-opened event into view.
+    scroller.scrollTop = Math.max(0, yFor(clamp(view.scrollToMin, range.start, range.end)) - 2 * PX_PER_HOUR);
+    view.scrollToMin = null;
+    view.scrolled = true;
+  } else if (prevTop != null && view.scrolled) scroller.scrollTop = prevTop;
+  else {
+    scroller.scrollTop = Math.max(0, yFor(roundTo(toMin(s.settings.freeStart) - 60, 60)));
+    view.scrolled = true;
+  }
+}
