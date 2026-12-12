@@ -189,7 +189,7 @@ export const resetAll = () => replaceAll(defaults());
 export const shiftType = (id) =>
   state.shiftTypes.find((t) => t.id === id) || { id, name: 'Unknown shift', short: '?', color: '#9ca3af' };
 export const blockType = (id) =>
-  state.blockTypes.find((t) => t.id === id) || { id, name: 'Block', color: '#9ca3af' };
+  state.blockTypes.find((t) => t.id === id) || { id, name: 'Block', color: '#9ca3af', activities: [] }; // e.g. a deleted category
 export const locationName = (id) => state.locations.find((l) => l.id === id)?.name || '';
 
 export const locationColor = (id) => state.locations.find((l) => l.id === id)?.color || NO_LOCATION_COLOR;
