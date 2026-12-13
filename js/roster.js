@@ -254,17 +254,16 @@ function monthGrid(s, m, now) {
 
 // Phone: swipe left/right for the next/previous month. The neighbouring months slide in
 // beside the current one while your finger moves; up/down still scrolls the page.
+// The neighbours are drawn ahead of time (hidden), so the swipe starts without a hitch.
 function addMonthSwipe(box, grid, s, m, now, root) {
   let sw = null;
   let peeks = null;
+  let frame = 0;
+  let pendingX = 0;
+  const GAP = 16;
   const month = (k) => new Date(m.getFullYear(), m.getMonth() + k, 1);
-  const setX = (x, animate) => {
-    box.classList.add('swiping');
-    box.classList.toggle('swipe-anim', !!animate);
-    box.style.setProperty('--mx', `${x}px`);
-  };
   const addPeeks = () => {
-    if (peeks) return;
+    if (peeks || !box.isConnected) return;
     const peek = (k) => {
       const g = monthGrid(s, month(k), now);
       g.classList.add('overview', 'cal-peek', k < 0 ? 'prev' : 'next');
@@ -274,7 +273,34 @@ function addMonthSwipe(box, grid, s, m, now, root) {
     peeks = [peek(-1), peek(1)];
     box.append(...peeks);
   };
-  const reset = () => { box.classList.remove('swiping', 'swipe-anim'); peeks?.forEach((p) => p.remove()); peeks = null; };
+  (window.requestIdleCallback || ((f) => setTimeout(f, 150)))(addPeeks);
+
+  const place = (x) => {
+    const w = grid.offsetWidth + GAP;
+    grid.style.transform = `translate3d(${x}px,0,0)`;
+    if (peeks) {
+      peeks[0].style.transform = `translate3d(${x - w}px,0,0)`;
+      peeks[1].style.transform = `translate3d(${x + w}px,0,0)`;
+    }
+  };
+  const moveTo = (x) => { // at most one update per screen frame
+    pendingX = x;
+    if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(pendingX); });
+  };
+  const glide = (x, then) => {
+    cancelAnimationFrame(frame); frame = 0;
+    box.classList.add('swipe-anim');
+    peeks?.forEach((p) => (p.style.transition = 'transform .2s cubic-bezier(.2, .7, .3, 1)'));
+    place(x);
+    setTimeout(then, 210);
+  };
+  const reset = () => {
+    box.classList.remove('swiping', 'swipe-anim');
+    grid.style.transform = '';
+    peeks?.forEach((p) => { p.style.transition = ''; p.style.transform = ''; });
+  };
+
+  grid.addEventListener('contextmenu', (e) => e.preventDefault()); // long press: no menu
   box.addEventListener('touchstart', (ev) => {
     sw = ev.touches.length === 1 ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now(), lock: null, dx: 0 } : null;
   }, { passive: true });
@@ -283,11 +309,13 @@ function addMonthSwipe(box, grid, s, m, now, root) {
     const t = ev.touches[0];
     const dx = t.clientX - sw.x;
     const dy = t.clientY - sw.y;
-    if (!sw.lock && Math.hypot(dx, dy) > 10) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+    if (!sw.lock && Math.hypot(dx, dy) > 10) {
+      sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+      if (sw.lock === 'h') { addPeeks(); box.classList.add('swiping'); }
+    }
     if (sw.lock !== 'h') return;
-    addPeeks();
     sw.dx = dx;
-    setX(dx, false);
+    moveTo(dx);
   }, { passive: true });
   const end = () => {
     if (!sw) return;
@@ -296,10 +324,9 @@ function addMonthSwipe(box, grid, s, m, now, root) {
     if (lock !== 'h') return;
     swipedAt = Date.now();
     const speed = Math.abs(dx) / Math.max(1, Date.now() - t);
-    if (Math.abs(dx) < 60 && speed < 0.4) { setX(0, true); return setTimeout(reset, 200); } // spring back
+    if (Math.abs(dx) < 60 && speed < 0.4) return glide(0, reset); // spring back
     const dir = dx < 0 ? 1 : -1;
-    setX(-dir * (grid.offsetWidth + 16), true); // the next month glides fully into place…
-    setTimeout(() => { view.month = month(dir); renderRoster(root); }, 190); // …then it's drawn for real
+    glide(-dir * (grid.offsetWidth + GAP), () => { view.month = month(dir); renderRoster(root); });
   };
   box.addEventListener('touchend', end, { passive: true });
   box.addEventListener('touchcancel', end, { passive: true });

@@ -148,7 +148,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 .cal-grid.erasing { cursor: not-allowed; }
 .cal-head { background: var(--line-soft); text-align: center; font-size: .78rem; color: var(--muted); padding: .35rem 0; font-weight: 600; }
 .cal-cell { background: var(--surface); min-height: 84px; padding: .3rem; display: flex; flex-direction: column; gap: .25rem; }
-.cal-cell:hover { background: #eef2ee; }
+@media (hover: hover) { .cal-cell:hover { background: #eef2ee; } }
 .cal-cell.weekend { background: #fbfaf7; }
 .cal-cell.other { opacity: .45; }
 .cal-cell.today .cal-num { background: var(--accent); color: #fff; }
@@ -389,7 +389,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 
 /* ---------- month overview ---------- */
 .cal-grid.overview { cursor: pointer; touch-action: auto; }
-.cal-grid.overview .cal-cell:hover { background: #efece6; }
+@media (hover: hover) { .cal-grid.overview .cal-cell:hover { background: #efece6; } }
 .cal-events { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin-top: auto; padding-top: 2px; }
 .ev-dot { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--surface); }
 .ev-more { font-size: .62rem; color: var(--muted); }
@@ -630,7 +630,7 @@ button.task-due.none { color: #a3aaa4; }
 .ad-label { left: 0; z-index: 6; display: flex; align-items: flex-start; justify-content: center; padding-top: .3rem; font-size: .66rem; }
 .allday { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 2px 0; row-gap: 2px; }
 .ad-hit { border-left: 1px solid var(--line-soft); cursor: cell; border-radius: 4px; }
-.ad-hit:hover { background: #f4f2ee; }
+@media (hover: hover) { .ad-hit:hover { background: #f4f2ee; } }
 .ad-hit.sel { background: color-mix(in srgb, var(--accent) 14%, white); }
 .ad-bar {
   position: relative; z-index: 1; margin: 0 3px; border-radius: 5px; padding: 0 .45rem; font-size: .72rem; font-weight: 600; line-height: 20px;
@@ -905,11 +905,13 @@ body.phone .bottom-tabs a.active i { background: var(--sage); }
 
 /* Month swipe: the grid follows the finger, the months before/after slide in beside it. */
 .cal-swipe { position: relative; margin: 0 1rem; overflow-x: clip; }
-.cal-swipe .cal-grid { margin: 0; }
+.cal-swipe .cal-grid { margin: 0; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .cal-swipe .cal-grid.overview { touch-action: pan-y; }
-.cal-swipe.swiping > .cal-grid { transform: translateX(var(--mx, 0px)); will-change: transform; }
-.cal-swipe.swipe-anim > .cal-grid { transition: transform .18s cubic-bezier(.2, .7, .3, 1); }
-.cal-peek { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
-.cal-swipe.swiping > .cal-peek.prev { transform: translateX(calc(var(--mx, 0px) - 100% - 16px)); }
-.cal-swipe.swiping > .cal-peek.next { transform: translateX(calc(var(--mx, 0px) + 100% + 16px)); }
+.cal-swipe > .cal-grid { will-change: transform; }
+.cal-swipe.swipe-anim > .cal-grid { transition: transform .2s cubic-bezier(.2, .7, .3, 1); }
+.cal-peek { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; visibility: hidden; }
+.cal-swipe.swiping > .cal-peek { visibility: visible; }
 @media (max-width: 700px) { .cal-swipe { margin: 0 .5rem; } }
+/* Touch: no grey flash when tapping, no callout menu on long press. */
+html { -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) { .cal-cell:active { background: var(--line-soft); } }
