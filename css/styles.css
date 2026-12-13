@@ -807,3 +807,38 @@ body.phone .sync-btn:not([hidden]) + .menu-btn { margin-left: .3rem; }
 .gcal { border-top: 1px solid var(--line-soft); margin-top: .8rem; padding-top: .7rem; display: flex; flex-direction: column; gap: .5rem; }
 .gcal-title { margin: 0; font-size: 1rem; }
 .gcal p { margin: 0; }
+
+/* ---------- touch: hold to drag, swipe between days ---------- */
+@media (pointer: coarse) {
+  /* Fingers scroll by default; an item only drags after a short hold. */
+  .seg.block, .seg.shift, .day-body, .week.stamping .day-body { touch-action: pan-y; }
+  .mode-day .week-scroll { touch-action: pan-y; }
+  .resize, .resize-top { touch-action: pan-y; }
+}
+.seg.lifted {
+  z-index: 9; transform: scale(1.03); box-shadow: 0 10px 24px rgb(15 23 42 / .3);
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.week-grid.slide-next { animation: slide-next .22s ease-out; }
+.week-grid.slide-prev { animation: slide-prev .22s ease-out; }
+@keyframes slide-next { from { transform: translateX(28px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes slide-prev { from { transform: translateX(-28px); opacity: .4; } to { transform: none; opacity: 1; } }
+
+/* ---------- Stats on the phone ---------- */
+.stat-rows { display: flex; flex-direction: column; gap: .5rem; padding: 0 .6rem 1rem; }
+.stat-row { padding: 0; overflow: hidden; }
+.stat-row-head {
+  width: 100%; display: flex; align-items: center; gap: .6rem; padding: .75rem .8rem;
+  border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.stat-row .swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.stat-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.stat-row-text b { font-size: .95rem; }
+.stat-row-value { font-size: 1.25rem; font-weight: 650; font-variant-numeric: tabular-nums; min-width: 3rem; text-align: right; }
+.stat-row-chev { color: var(--muted); font-size: .8rem; }
+.spark { display: inline-flex; align-items: flex-end; gap: 2px; height: 22px; width: 52px; flex: none; }
+.spark i { flex: 1; background: #cbd5e1; border-radius: 2px 2px 0 0; }
+.stat-row-body { border-top: 1px solid var(--line-soft); }
+.stat-row-body .stat-card { border: 0; box-shadow: none; border-radius: 0; }
+.stat-row-body .stat-head { display: none; }
+body.phone .stats .toolbar-title { cursor: pointer; font-size: .95rem; }

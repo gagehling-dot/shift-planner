@@ -3,9 +3,10 @@ import { getState, locationName, locationColor } from './store.js';
 import { addDays, fmtDur, fmtMonth, fmtWeekRange, iso, startOfWeek, today, toMin, weekNumber } from './dates.js';
 import { shiftsOn, blocksOn } from './schedule.js';
 import { h } from './ui.js';
+import { isPhone } from './phone.js';
 
 const TREND = { week: 8, month: 6 }; // how many periods the small bar charts show
-const view = { mode: 'week', anchor: today() };
+const view = { mode: 'week', anchor: today(), open: new Set() }; // open: expanded rows on the phone
 
 // ----- periods -----
 
@@ -183,6 +184,43 @@ function shiftCard(state, periods, idx) {
   );
 }
 
+// Phone: one compact row per card (count, goal, tiny trend); tap to open the full card.
+function sparkline(values, color) {
+  const max = Math.max(1, ...values);
+  return h('span', { class: 'spark', 'aria-hidden': 'true' },
+    values.map((v, i) => h('i', { style: { height: `${Math.max(8, (v / max) * 100)}%`, background: i === values.length - 1 ? color : null } })));
+}
+function phoneRow(key, { name, color, value, sub, trend }, card, rerender) {
+  const open = view.open.has(key);
+  return h('section', { class: `card stat-row ${open ? 'open' : ''}`, style: { '--c': color } },
+    h('button', { class: 'stat-row-head', 'aria-expanded': String(open), onclick: () => { open ? view.open.delete(key) : view.open.add(key); rerender(); } },
+      h('span', { class: 'swatch' }),
+      h('span', { class: 'stat-row-text' }, h('b', {}, name), h('span', { class: 'muted small' }, sub)),
+      sparkline(trend, color),
+      h('span', { class: 'stat-row-value' }, value),
+      h('span', { class: 'stat-row-chev' }, open ? '▾' : '▸')),
+    open ? h('div', { class: 'stat-row-body' }, card) : null);
+}
+function phoneRows(s, periods, idx, rerender) {
+  const cats = s.blockTypes.map((t) => {
+    const cur = periods[idx].blocks.get(t.id) || { count: 0, minutes: 0 };
+    const weekNow = view.mode === 'week' && t.goal ? cur.count : null;
+    const sub = weekNow != null
+      ? (weekNow >= t.goal ? `✓ goal ${t.goal}× reached` : `${weekNow} of ${t.goal} · ${t.goal - weekNow} to go`)
+      : cur.minutes ? fmtDur(cur.minutes) : 'nothing planned';
+    return phoneRow(`cat:${t.id}`, {
+      name: t.name, color: t.color, value: `${cur.count}×`, sub,
+      trend: periods.map((p) => p.blocks.get(t.id)?.count || 0),
+    }, categoryCard(s, t, periods, idx), rerender);
+  });
+  const sh = periods[idx].shifts;
+  const shifts = phoneRow('shifts', {
+    name: 'Shifts', color: '#475569', value: fmtDur(sh.minutes) || '0h', sub: `${sh.count} shift${sh.count === 1 ? '' : 's'}`,
+    trend: periods.map((p) => p.shifts.minutes),
+  }, shiftCard(s, periods, idx), rerender);
+  return [shifts, ...cats];
+}
+
 // ----- page -----
 
 export function renderStats(root) {
@@ -202,7 +240,15 @@ export function renderStats(root) {
   const go = (k) => { view.anchor = shiftPeriod(mode, selected, k); renderStats(root); };
   const setMode = (m) => { view.mode = m; renderStats(root); };
 
-  const toolbar = h('div', { class: 'toolbar' },
+  const phone = isPhone();
+  const toolbar = phone ? h('div', { class: 'toolbar day-toolbar' },
+    h('button', { class: 'btn', onclick: () => go(-1) }, '‹'),
+    h('h2', { class: 'toolbar-title', title: 'Back to now', onclick: () => { view.anchor = today(); renderStats(root); } },
+      mode === 'week' ? `W${weekNumber(selected)} · ${fmtWeekRange(selected)}` : periodLabel(mode, selected)),
+    h('button', { class: 'btn', onclick: () => go(1) }, '›'),
+    h('span', { class: 'spacer' }),
+    h('div', { class: 'seg-toggle' },
+      ['week', 'month'].map((m) => h('button', { class: mode === m ? 'on' : '', onclick: () => setMode(m) }, m === 'week' ? 'W' : 'M')))) : h('div', { class: 'toolbar' },
     h('div', { class: 'segmented' },
       ['week', 'month'].map((m) => h('button', { class: mode === m ? 'active' : '', onclick: () => setMode(m) }, m === 'week' ? 'Week' : 'Month'))),
     h('button', { class: 'btn', onclick: () => go(-1) }, '‹'),
@@ -216,8 +262,10 @@ export function renderStats(root) {
   root.replaceChildren(h('div', { class: 'stats' },
     toolbar,
     anything ? null : h('p', { class: 'muted stats-empty' }, `Nothing planned this ${mode} yet.`),
-    h('div', { class: 'stat-grid' },
-      s.blockTypes.map((t) => categoryCard(s, t, periods, idx)),
-      shiftCard(s, periods, idx))
+    phone
+      ? h('div', { class: 'stat-rows' }, phoneRows(s, periods, idx, () => renderStats(root)))
+      : h('div', { class: 'stat-grid' },
+        s.blockTypes.map((t) => categoryCard(s, t, periods, idx)),
+        shiftCard(s, periods, idx))
   ));
 }

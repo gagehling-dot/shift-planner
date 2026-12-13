@@ -123,6 +123,36 @@ function trackPointer(onMove, onUp) {
   window.addEventListener('pointercancel', up);
 }
 
+// Touch screens: a finger that moves right away is scrolling or swiping, not dragging.
+// Holding still for a moment "lifts" the item (with a short buzz); only then can it be dragged.
+// Returns null for mouse/pen, so those keep dragging straight away.
+const HOLD_MS = 350;
+let holdActive = false; // true while a lifted item is being dragged (blocks scrolling and day swipes)
+const stopScroll = (ev) => ev.preventDefault();
+function touchHold(e, el) {
+  if (e.pointerType !== 'touch') return null;
+  const hold = { armed: false, cancelled: false };
+  const x0 = e.clientX;
+  const y0 = e.clientY;
+  const timer = setTimeout(() => {
+    if (hold.cancelled) return;
+    hold.armed = true;
+    holdActive = true;
+    el?.classList.add('lifted');
+    navigator.vibrate?.(15);
+    document.addEventListener('touchmove', stopScroll, { passive: false });
+  }, HOLD_MS);
+  hold.moved = (ev) => !hold.armed && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8;
+  hold.cancel = () => { hold.cancelled = true; clearTimeout(timer); };
+  hold.end = () => {
+    clearTimeout(timer);
+    holdActive = false;
+    el?.classList.remove('lifted');
+    document.removeEventListener('touchmove', stopScroll);
+  };
+  return hold;
+}
+
 function placeEl(el, start, end) {
   const a = Math.max(start, range.start);
   const b = Math.min(end, range.end);
@@ -145,7 +175,8 @@ function stampPointer(e, body) {
     if (g.start > m0) hi = Math.min(hi, g.start);
   }
   if (hi - lo < SNAP) return;
-  e.preventDefault();
+  const hold = touchHold(e, null);
+  if (!hold) e.preventDefault();
 
   const t = blockType(view.tool);
   const activity = currentActivity();
@@ -178,11 +209,13 @@ function stampPointer(e, body) {
 
   trackPointer(
     (ev) => {
+      if (hold && !hold.armed) { if (hold.moved(ev)) { hold.cancel(); el.remove(); } return; } // scrolling, not placing
       if (!dragging && Math.abs(ev.clientY - startY) > 6) dragging = true;
       if (dragging) calc(ev.clientY);
     },
     (ev) => {
-      if (ev.type === 'pointercancel') return el.remove();
+      hold?.end();
+      if (ev.type === 'pointercancel' || hold?.cancelled) return el.remove();
       const typeId = view.tool;
       view.tool = null; // one event placed: back to normal mode
       view.stampOpen = false;
@@ -204,10 +237,10 @@ const isDoubleTap = (id) => {
 function blockPointer(e, body, el) {
   const block = getBlock(getState(), el.dataset.blockId);
   if (!block) return;
-  e.preventDefault();
   e.stopPropagation();
-
-  if (view.tool === 'erase') return removeOccurrence(block);
+  if (view.tool === 'erase') { e.preventDefault(); return removeOccurrence(block); }
+  const hold = touchHold(e, el);
+  if (!hold) e.preventDefault();
 
   const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
   const resizing = !!edge;
@@ -222,6 +255,8 @@ function blockPointer(e, body, el) {
 
   trackPointer(
     (ev) => {
+      if (hold && !hold.armed) { if (hold.moved(ev)) hold.cancel(); return; } // a scroll or swipe, not a drag
+      if (hold?.cancelled) return;
       if (!moved && Math.abs(ev.clientY - startY) < 5 && !resizing) {
         // allow sideways moves to another day without vertical movement
         const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
@@ -249,6 +284,8 @@ function blockPointer(e, body, el) {
       placeEl(el, start, end);
     },
     (ev) => {
+      hold?.end();
+      if (hold?.cancelled) return;
       if (ev.type === 'pointercancel') return renderWeek(rootEl);
       if (moved && isRepeating(block)) {
         // Moving one repeat: it becomes its own event, the rest of the series stays.
@@ -279,8 +316,9 @@ function shiftPointer(e, el) {
   const id = el.dataset.shiftId;
   const shift = findShift(getState(), id);
   if (!shift) return;
-  e.preventDefault();
   e.stopPropagation();
+  const hold = touchHold(e, el);
+  if (!hold) e.preventDefault();
 
   const draggable = !el.classList.contains('continued');
   const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
@@ -294,7 +332,8 @@ function shiftPointer(e, el) {
 
   trackPointer(
     (ev) => {
-      if (!draggable) return;
+      if (hold && !hold.armed) { if (hold.moved(ev)) hold.cancel(); return; }
+      if (hold?.cancelled || !draggable) return;
       if (!moved && Math.abs(ev.clientY - startY) < 5) return;
       if (!moved) { moved = true; el.classList.add('dragging'); }
       const dm = roundTo(((ev.clientY - startY) / PX_PER_HOUR) * 60, SNAP);
@@ -309,6 +348,8 @@ function shiftPointer(e, el) {
       if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end % 1440)}`;
     },
     (ev) => {
+      hold?.end();
+      if (hold?.cancelled) return;
       if (ev.type === 'pointercancel') return renderWeek(rootEl);
       if (!moved) return selectShift(view.selectedShiftId === id ? null : id);
       view.selectedShiftId = shift.auto ? null : shift.id; // editShift selects a newly stored auto day
@@ -1012,6 +1053,26 @@ function renderWeek(root) {
     )
   );
 
+  // Day tab: swipe left/right to move by the days on screen (vertical stays for scrolling).
+  if (mode === 'day') {
+    let sw = null;
+    scroller.addEventListener('touchstart', (ev) => {
+      sw = ev.touches.length === 1 ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now() } : null;
+    }, { passive: true });
+    scroller.addEventListener('touchend', (ev) => {
+      if (!sw || holdActive || view.tool) return (sw = null);
+      const t = ev.changedTouches[0];
+      const dx = t.clientX - sw.x;
+      const dy = t.clientY - sw.y;
+      const quick = Date.now() - sw.t < 700;
+      sw = null;
+      if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) {
+        view.slide = dx < 0 ? 'next' : 'prev';
+        step(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+  }
+
   const prevTop = root.querySelector('.week-scroll')?.scrollTop;
   const panel = mode === 'day' ? null : s.settings.showPlan
     ? planPanel({
@@ -1034,6 +1095,10 @@ function renderWeek(root) {
   root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week mode-${mode} ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
     toolbar, stampOpen ? h('div', { class: 'phone-stamp' }, stamp.cats) : null, stamp.sub, h('div', { class: 'week-main' }, scroller, panel), fab));
 
+  if (view.slide) {
+    scroller.querySelector('.week-grid').classList.add(`slide-${view.slide}`);
+    view.slide = null;
+  }
   // Keep the scroll position across re-renders; start around 07:00 the first time.
   // The all-day strip sticks right under the day headers.
   const headH = scroller.querySelector('.day-head')?.offsetHeight || 0;
