@@ -1000,12 +1000,13 @@ function renderWeek(root) {
   );
 
   let weekFree = 0;
-  const cols = days.map((d) => {
+  // ghost: a neighbouring day drawn only as a preview while swiping (no toolbars, no handlers).
+  const makeCol = (d, ghost = false) => {
     const ds = iso(d);
     const segs = daySegments(s, ds);
     const gaps = freeGaps(s, segs);
     const free = gaps.reduce((a, g) => a + g.end - g.start, 0);
-    weekFree += free;
+    if (!ghost) weekFree += free;
     const holiday = berlinHoliday(ds);
     const off = isDayOff(s, ds);
 
@@ -1025,15 +1026,16 @@ function renderWeek(root) {
       layoutLanes(segs).map(segmentEl)
     );
     const dayIndex = days.findIndex((x) => iso(x) === ds);
-    if (selected && selected.date === ds) body.append(blockToolbar(selected, dayIndex));
-    if (selectedShift && selectedShift.date === ds) body.append(shiftToolbar(selectedShift, dayIndex));
-    if (view.addShiftDate === ds) body.append(addShiftToolbar(ds, dayIndex));
+    if (!ghost && selected && selected.date === ds) body.append(blockToolbar(selected, dayIndex));
+    if (!ghost && selectedShift && selectedShift.date === ds) body.append(shiftToolbar(selectedShift, dayIndex));
+    if (!ghost && view.addShiftDate === ds) body.append(addShiftToolbar(ds, dayIndex));
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
     if (ds === now && nowMin >= range.start && nowMin <= range.end) {
       body.append(h('div', { class: 'now-line', style: { top: `${yFor(nowMin)}px` } }));
     }
     return { header, body };
-  });
+  };
+  const cols = days.map((d) => makeCol(d));
 
   const firstHour = Math.ceil(range.start / 60);
   const hours = h('div', { class: 'hours', style: { height: `${pxFor(range.end - range.start)}px` } },
@@ -1058,15 +1060,34 @@ function renderWeek(root) {
   if (mode === 'day') {
     const grid = scroller.querySelector('.week-grid');
     let sw = null;
+    let peeks = null;
+    // The days before and after, drawn beside the current ones so they slide in with your finger.
+    const addPeeks = () => {
+      if (peeks) return;
+      const hoursW = grid.querySelector('.hours').offsetWidth;
+      const headH = grid.querySelector('.day-head').offsetHeight;
+      const adH = grid.querySelector('.allday')?.offsetHeight || 0;
+      const n = days.length;
+      const peek = (dir) => {
+        const ds2 = days.map((d) => addDays(d, dir * n));
+        const pc = ds2.map((d) => makeCol(d, true));
+        const strip = allDayStrip(s, ds2);
+        return h('div', { class: `swipe-peek ${dir < 0 ? 'prev' : 'next'}`, 'aria-hidden': 'true',
+          style: { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gridTemplateRows: `${headH}px ${adH}px 1fr` } },
+        pc.map((c) => c.header), strip, pc.map((c) => c.body));
+      };
+      peeks = h('div', { class: 'swipe-clip', style: { left: `${hoursW}px` } }, peek(-1), peek(1));
+      grid.append(peeks);
+    };
+    const dropPeeks = () => { peeks?.remove(); peeks = null; };
     const setX = (x, animate) => {
       grid.classList.add('swiping');
       grid.classList.toggle('swipe-anim', !!animate);
       grid.style.setProperty('--swipe-x', `${x}px`);
-      grid.style.setProperty('--swipe-o', String(Math.max(0.35, 1 - Math.abs(x) / (scroller.clientWidth * 1.4))));
     };
     const settle = () => {
       setX(0, true);
-      setTimeout(() => grid.classList.remove('swiping', 'swipe-anim'), 200);
+      setTimeout(() => { grid.classList.remove('swiping', 'swipe-anim'); dropPeeks(); }, 200);
     };
     scroller.addEventListener('touchstart', (ev) => {
       sw = ev.touches.length === 1 && !view.tool ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now(), lock: null, dx: 0 } : null;
@@ -1078,6 +1099,7 @@ function renderWeek(root) {
       const dy = t.clientY - sw.y;
       if (!sw.lock && Math.hypot(dx, dy) > 10) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
       if (sw.lock !== 'h') return;
+      addPeeks();
       sw.dx = dx;
       setX(dx, false);
     }, { passive: true });
@@ -1090,12 +1112,12 @@ function renderWeek(root) {
       const speed = Math.abs(dx) / Math.max(1, Date.now() - t); // px per ms
       if (Math.abs(dx) < 60 && speed < 0.4) return settle(); // not far or fast enough: spring back
       const dir = dx < 0 ? 1 : -1;
-      setX(-dir * scroller.clientWidth, true); // glide out…
+      const w = scroller.clientWidth - grid.querySelector('.hours').offsetWidth;
+      setX(-dir * w, true); // the neighbouring days glide fully into place…
       setTimeout(() => {
-        view.slideIn = dir;
         view.selectedId = null; view.selectedShiftId = null; view.addShiftDate = null; view.selectedAllDay = null;
-        step(dir); // …and the next days glide in (see below)
-      }, 170);
+        step(dir); // …then they're drawn for real, exactly where the preview ended
+      }, 190);
     };
     scroller.addEventListener('touchend', end, { passive: true });
     scroller.addEventListener('touchcancel', end, { passive: true });

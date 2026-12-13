@@ -844,13 +844,21 @@ body.phone .sync-btn:not([hidden]) + .menu-btn { margin-left: .3rem; }
 .stat-row-body .stat-card { border: 0; box-shadow: none; border-radius: 0; }
 .stat-row-body .stat-head { display: none; }
 body.phone .stats .toolbar-title { cursor: pointer; font-size: .95rem; }
-/* Day swipe: only the day columns move; the hour labels stay put. */
-.week-grid.swiping .day-head, .week-grid.swiping .allday, .week-grid.swiping .day-body {
+/* Day swipe: the day columns move with the finger and the days before/after slide in beside
+   them; the hour labels stay put. */
+.mode-day .week-grid { position: relative; }
+.week-grid.swiping > .day-head, .week-grid.swiping > .allday, .week-grid.swiping > .day-body {
   transform: translateX(var(--swipe-x, 0)); opacity: var(--swipe-o, 1); will-change: transform;
 }
-.week-grid.swipe-anim .day-head, .week-grid.swipe-anim .allday, .week-grid.swipe-anim .day-body {
+.week-grid.swipe-anim > .day-head, .week-grid.swipe-anim > .allday, .week-grid.swipe-anim > .day-body,
+.week-grid.swipe-anim .swipe-peek {
   transition: transform .18s cubic-bezier(.2, .7, .3, 1), opacity .18s ease;
 }
+.swipe-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow: clip; z-index: 3; pointer-events: none; }
+.swipe-peek { position: absolute; inset: 0; display: grid; background: var(--surface); will-change: transform; }
+.swipe-peek.prev { transform: translateX(calc(var(--swipe-x, 0px) - 100%)); }
+.swipe-peek.next { transform: translateX(calc(var(--swipe-x, 0px) + 100%)); }
+.swipe-peek .allday { grid-column: 1 / -1; }
 .mode-day .week-scroll { overflow-x: hidden; overscroll-behavior-x: contain; }
 
 
