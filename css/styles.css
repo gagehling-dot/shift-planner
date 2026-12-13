@@ -842,3 +842,11 @@ body.phone .sync-btn:not([hidden]) + .menu-btn { margin-left: .3rem; }
 .stat-row-body .stat-card { border: 0; box-shadow: none; border-radius: 0; }
 .stat-row-body .stat-head { display: none; }
 body.phone .stats .toolbar-title { cursor: pointer; font-size: .95rem; }
+/* Day swipe: only the day columns move; the hour labels stay put. */
+.week-grid.swiping .day-head, .week-grid.swiping .allday, .week-grid.swiping .day-body {
+  transform: translateX(var(--swipe-x, 0)); opacity: var(--swipe-o, 1); will-change: transform;
+}
+.week-grid.swipe-anim .day-head, .week-grid.swipe-anim .allday, .week-grid.swipe-anim .day-body {
+  transition: transform .18s cubic-bezier(.2, .7, .3, 1), opacity .18s ease;
+}
+.mode-day .week-scroll { overflow-x: hidden; overscroll-behavior-x: contain; }

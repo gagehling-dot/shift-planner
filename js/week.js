@@ -1053,24 +1053,52 @@ function renderWeek(root) {
     )
   );
 
-  // Day tab: swipe left/right to move by the days on screen (vertical stays for scrolling).
+  // Day tab: swipe left/right to move by the days on screen. The days follow your finger,
+  // then glide out and the next ones glide in. Up/down stays normal scrolling.
   if (mode === 'day') {
+    const grid = scroller.querySelector('.week-grid');
     let sw = null;
+    const setX = (x, animate) => {
+      grid.classList.add('swiping');
+      grid.classList.toggle('swipe-anim', !!animate);
+      grid.style.setProperty('--swipe-x', `${x}px`);
+      grid.style.setProperty('--swipe-o', String(Math.max(0.35, 1 - Math.abs(x) / (scroller.clientWidth * 1.4))));
+    };
+    const settle = () => {
+      setX(0, true);
+      setTimeout(() => grid.classList.remove('swiping', 'swipe-anim'), 200);
+    };
     scroller.addEventListener('touchstart', (ev) => {
-      sw = ev.touches.length === 1 ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now() } : null;
+      sw = ev.touches.length === 1 && !view.tool ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now(), lock: null, dx: 0 } : null;
     }, { passive: true });
-    scroller.addEventListener('touchend', (ev) => {
-      if (!sw || holdActive || view.tool) return (sw = null);
-      const t = ev.changedTouches[0];
+    scroller.addEventListener('touchmove', (ev) => {
+      if (!sw || holdActive) return;
+      const t = ev.touches[0];
       const dx = t.clientX - sw.x;
       const dy = t.clientY - sw.y;
-      const quick = Date.now() - sw.t < 700;
-      sw = null;
-      if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8) {
-        view.slide = dx < 0 ? 'next' : 'prev';
-        step(dx < 0 ? 1 : -1);
-      }
+      if (!sw.lock && Math.hypot(dx, dy) > 10) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+      if (sw.lock !== 'h') return;
+      sw.dx = dx;
+      setX(dx, false);
     }, { passive: true });
+    const end = () => {
+      if (!sw) return;
+      const { lock, dx, t } = sw;
+      sw = null;
+      if (lock !== 'h') return;
+      if (holdActive) return settle();
+      const speed = Math.abs(dx) / Math.max(1, Date.now() - t); // px per ms
+      if (Math.abs(dx) < 60 && speed < 0.4) return settle(); // not far or fast enough: spring back
+      const dir = dx < 0 ? 1 : -1;
+      setX(-dir * scroller.clientWidth, true); // glide out…
+      setTimeout(() => {
+        view.slideIn = dir;
+        view.selectedId = null; view.selectedShiftId = null; view.addShiftDate = null; view.selectedAllDay = null;
+        step(dir); // …and the next days glide in (see below)
+      }, 170);
+    };
+    scroller.addEventListener('touchend', end, { passive: true });
+    scroller.addEventListener('touchcancel', end, { passive: true });
   }
 
   const prevTop = root.querySelector('.week-scroll')?.scrollTop;
@@ -1095,9 +1123,19 @@ function renderWeek(root) {
   root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week mode-${mode} ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
     toolbar, stampOpen ? h('div', { class: 'phone-stamp' }, stamp.cats) : null, stamp.sub, h('div', { class: 'week-main' }, scroller, panel), fab));
 
-  if (view.slide) {
-    scroller.querySelector('.week-grid').classList.add(`slide-${view.slide}`);
-    view.slide = null;
+  if (view.slideIn) {
+    // New days start just off to the side and glide into place.
+    const grid = scroller.querySelector('.week-grid');
+    grid.classList.add('swiping');
+    grid.style.setProperty('--swipe-x', `${view.slideIn * scroller.clientWidth * 0.5}px`);
+    grid.style.setProperty('--swipe-o', '0.35');
+    view.slideIn = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      grid.classList.add('swipe-anim');
+      grid.style.setProperty('--swipe-x', '0px');
+      grid.style.setProperty('--swipe-o', '1');
+      setTimeout(() => grid.classList.remove('swiping', 'swipe-anim'), 220);
+    }));
   }
   // Keep the scroll position across re-renders; start around 07:00 the first time.
   // The all-day strip sticks right under the day headers.
