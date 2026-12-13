@@ -4,6 +4,7 @@ import { getState, update, uid, replaceAll, resetAll, locationColor, locationNam
 import { toMin, fmtDur } from './dates.js';
 import { vacationUsed } from './schedule.js';
 import { h } from './ui.js';
+import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary } from './sync.js';
 
 // Preset shades: locations stay in one blue-grey family; categories get clear, distinct colours.
 const LOCATION_SHADES = ['#34425e', '#4f6a8f', '#7385a3', '#3e5c6e', '#5a5c82', '#94a3b8'];
@@ -12,7 +13,7 @@ const CATEGORY_COLORS = ['#475f8a', '#16a34a', '#db2777', '#ea580c', '#7c3aed', 
 // Which row is open for editing ('shift:<id>', 'loc:<id>', 'cat:<id>'), and the undo note.
 const ui = { open: null, undo: null, tab: 'shifts' };
 const WEEKDAYS = [[1, 'Mo'], [2, 'Tu'], [3, 'We'], [4, 'Th'], [5, 'Fr'], [6, 'Sa'], [0, 'Su']];
-const TABS = [['shifts', 'Shifts'], ['categories', 'Categories'], ['week', 'Week view'], ['backup', 'Backup']];
+const TABS = [['shifts', 'Shifts'], ['categories', 'Categories'], ['week', 'Week view'], ['backup', 'Sync']];
 let rootEl = null;
 let undoTimer = null;
 
@@ -20,6 +21,49 @@ let undoTimer = null;
 export const openSettingsTab = (tab) => { ui.tab = tab; ui.open = null; };
 
 const rerender = () => rootEl?.isConnected && renderSetup(rootEl);
+onSyncStatus(() => { if (ui.tab === 'backup') rerender(); });
+
+// Google account: the same data on every device, via a hidden file in your Google Drive.
+function googleCard(s) {
+  const st = syncStatus();
+  const ago = (t) => {
+    if (!t) return '';
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  };
+  const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'unknown');
+  const line = (sm) => `${sm.shifts} shifts · ${sm.events} events · ${sm.tasks} tasks · last change ${when(sm.at)}`;
+  const statusText = {
+    off: '', syncing: 'Syncing…', ok: `✓ Synced ${ago(st.at)}`, choose: '',
+    paused: 'Sync is paused — tap “Sync now” to sign in again', error: `⚠ ${st.message}`,
+  }[st.state];
+
+  if (st.choice) {
+    const drive = summary(st.choice.remote);
+    const here = summary(s);
+    return h('section', { class: 'card google-card' },
+      h('h2', {}, 'Google account'),
+      h('p', {}, 'Your Google Drive already has planner data. Which copy should be kept? The other one is replaced on this device.'),
+      h('div', { class: 'sync-choice' },
+        h('button', { class: 'btn primary', onclick: () => resolveChoice('drive') }, 'Use Google Drive’s data', h('span', { class: 'muted small' }, line(drive))),
+        h('button', { class: 'btn', onclick: () => resolveChoice('device') }, 'Keep this device’s data', h('span', { class: 'muted small' }, line(here)))));
+  }
+  return h('section', { class: 'card google-card' },
+    h('h2', {}, 'Google account'),
+    st.connected
+      ? [h('div', { class: 'setting' },
+          h('div', {}, h('div', {}, st.email || 'Connected'), h('div', { class: `muted small sync-state ${st.state}` }, statusText)),
+          h('div', { class: 'setup-row' },
+            h('button', { class: 'btn', disabled: st.state === 'syncing', onclick: () => connect() }, 'Sync now'),
+            h('button', { class: 'btn', onclick: () => confirm('Stop syncing on this device? Your data stays here and in Google Drive.') && disconnect() }, 'Disconnect'))),
+        h('p', { class: 'muted small' }, 'Changes sync automatically on every device where you’re connected. Your data is kept in a hidden file in your own Google Drive that only this app can see.')]
+      : [h('p', { class: 'muted' }, 'Connect your Google account to have the same shifts, events and tasks on your phone and computer.'),
+        h('div', { class: 'setup-row' },
+          h('button', { class: 'btn primary', disabled: st.state === 'syncing', onclick: () => connect() }, st.state === 'syncing' ? 'Connecting…' : 'Connect Google'),
+          st.message ? h('span', { class: 'muted small sync-state error' }, `⚠ ${st.message}`) : null),
+        h('p', { class: 'muted small' }, 'Google may say it “hasn’t verified this app” — that’s expected for your own app: tap Continue.')]
+  );
+}
 
 // Every change shows a quiet "Saved ✓" in the corner.
 function flashSaved() {
@@ -343,9 +387,10 @@ export function renderSetup(root) {
       ),
     ],
     backup: () => [
+      googleCard(s),
       h('section', { class: 'card' },
         h('h2', {}, 'Backup'),
-        h('p', { class: 'muted' }, 'Everything is saved in this browser. Export a backup now and then — and to move your data to another device.'),
+        h('p', { class: 'muted' }, 'A file with all your data, to keep somewhere safe or to move it by hand.'),
         h('div', { class: 'setup-row' },
           h('button', { class: 'btn', onclick: exportData }, '⤓ Export backup'),
           h('button', { class: 'btn', onclick: () => importInput.click() }, '⤒ Import backup'),

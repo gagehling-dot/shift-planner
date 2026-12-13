@@ -165,22 +165,28 @@ export const getState = () => state;
 
 // quiet: save without re-rendering (used while typing in the setup forms,
 // so the input you're in doesn't get replaced under you).
-export function update(fn, { quiet = false } = {}) {
+// fromSync: the change came from Google Drive, so it isn't a local edit to upload.
+const changeListeners = new Set();
+export function update(fn, { quiet = false, fromSync = false } = {}) {
   fn(state);
+  if (!fromSync) state.updatedAt = Date.now(); // when this device last edited anything
   localStorage.setItem(KEY, JSON.stringify(state));
   if (!quiet) listeners.forEach((l) => l(state));
+  if (!fromSync) changeListeners.forEach((l) => l(state));
 }
+// Called after every local edit (Google Drive sync uses it to upload).
+export const onLocalChange = (fn) => changeListeners.add(fn);
 
 export function subscribe(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
 
-export function replaceAll(next) {
+export function replaceAll(next, { fromSync = false } = {}) {
   update((s) => {
     Object.keys(s).forEach((k) => delete s[k]);
     Object.assign(s, migrate({ ...defaults(), ...next }));
-  });
+  }, { fromSync });
 }
 
 export const resetAll = () => replaceAll(defaults());

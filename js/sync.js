@@ -1,0 +1,225 @@
+// Google Drive sync: keeps the same data on every device.
+// Everything is stored in one hidden file in the user's own Google Drive ("app data" folder:
+// only this app can see it). The browser talks to Google directly; there's no other server.
+//
+// How it decides: each device remembers the version it last synced. If only Google's copy
+// changed since then, it's downloaded; if only this device changed, it's uploaded; if both did,
+// the newer one wins and the other is kept as a safety copy in this browser.
+import { getState, update, replaceAll, onLocalChange } from './store.js';
+
+const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
+const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
+const FILE = 'shiftplanner.json';
+const META_KEY = 'shiftplanner.sync'; // { connected, email, syncedAt, fileId }
+const TOKEN_KEY = 'shiftplanner.gtoken'; // { token, exp } — Google access tokens last one hour
+const SAFETY_KEY = 'shiftplanner.before-sync';
+// Display settings that belong to one device, not to your data.
+const DEVICE_SETTINGS = ['showTasks', 'showPlan', 'dayCount', 'lastBackup'];
+
+let meta = read(META_KEY) || { connected: false };
+let token = read(TOKEN_KEY);
+let status = { state: meta.connected ? 'paused' : 'off', at: null, message: '' };
+let choice = null; // first connect on a device with a different copy on Drive: { remote, remoteAt, fileId }
+const listeners = new Set();
+
+function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
+const setStatus = (next) => { status = { ...status, ...next }; listeners.forEach((l) => l()); };
+
+export const syncStatus = () => ({ ...status, connected: meta.connected, email: meta.email, choice });
+export const onSyncStatus = (fn) => listeners.add(fn);
+
+// ----- Google sign-in (Google Identity Services, token model) -----
+let gisReady;
+function loadGis() {
+  gisReady ||= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = resolve;
+    s.onerror = () => { gisReady = null; reject(new Error('Could not reach Google. Are you online?')); };
+    document.head.append(s);
+  });
+  return gisReady;
+}
+const tokenValid = () => token && token.exp > Date.now() + 60_000;
+
+// Must be called from a tap (Google opens a small sign-in window).
+async function signIn() {
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      login_hint: meta.email || undefined,
+      callback: (r) => {
+        if (r.error) return reject(new Error(r.error_description || r.error));
+        token = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
+        localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+        resolve();
+      },
+      error_callback: (e) => reject(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed.' : e?.message || 'Sign-in failed.')),
+    });
+    client.requestAccessToken({ prompt: meta.connected ? '' : 'consent' });
+  });
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token.token}`, ...(opts.headers || {}) } });
+  if (res.status === 401) { token = null; localStorage.removeItem(TOKEN_KEY); throw Object.assign(new Error('Google sign-in expired.'), { expired: true }); }
+  if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
+  return res;
+}
+
+// ----- Drive file -----
+async function findFile() {
+  const q = encodeURIComponent(`name='${FILE}'`);
+  const r = await api(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,appProperties)`);
+  const f = (await r.json()).files?.[0];
+  return f ? { id: f.id, updatedAt: Number(f.appProperties?.updatedAt) || 0 } : null;
+}
+const download = async (id) => (await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`)).json();
+
+async function upload(data, fileId) {
+  const metaPart = fileId
+    ? { appProperties: { updatedAt: String(data.updatedAt || 0) } }
+    : { name: FILE, parents: ['appDataFolder'], appProperties: { updatedAt: String(data.updatedAt || 0) } };
+  const boundary = `sp${Math.random().toString(36).slice(2)}`;
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metaPart)}\r\n`
+    + `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(data)}\r\n--${boundary}--`;
+  const url = fileId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=multipart&fields=id`
+    : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+  const r = await api(url, { method: fileId ? 'PATCH' : 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  return (await r.json()).id;
+}
+
+// Shared data only (this device's display settings stay as they are).
+function shareable(s) {
+  const copy = JSON.parse(JSON.stringify(s));
+  DEVICE_SETTINGS.forEach((k) => delete copy.settings?.[k]);
+  return copy;
+}
+function applyRemote(remote) {
+  const local = getState();
+  localStorage.setItem(SAFETY_KEY, JSON.stringify(local)); // just in case
+  const merged = JSON.parse(JSON.stringify(remote));
+  merged.settings = { ...merged.settings };
+  DEVICE_SETTINGS.forEach((k) => { if (local.settings?.[k] !== undefined) merged.settings[k] = local.settings[k]; });
+  replaceAll(merged, { fromSync: true });
+}
+
+// ----- the sync itself -----
+let running = null;
+let again = false;
+export function syncNow() {
+  if (!meta.connected || choice) return Promise.resolve();
+  if (running) { again = true; return running; }
+  running = (async () => {
+    if (!tokenValid()) { setStatus({ state: 'paused', message: '' }); return; }
+    setStatus({ state: 'syncing' });
+    try {
+      const local = getState();
+      const localAt = local.updatedAt || 0;
+      const synced = meta.syncedAt || 0;
+      const file = await findFile();
+      if (!file) {
+        meta.fileId = await upload(shareable(local), null);
+        meta.syncedAt = localAt;
+      } else {
+        meta.fileId = file.id;
+        const remoteChanged = file.updatedAt > synced;
+        const localChanged = localAt > synced;
+        if (remoteChanged && (!localChanged || file.updatedAt >= localAt)) {
+          applyRemote(await download(file.id));
+          meta.syncedAt = file.updatedAt;
+        } else if (localChanged) {
+          await upload(shareable(local), file.id);
+          meta.syncedAt = localAt;
+        }
+      }
+      saveMeta();
+      setStatus({ state: 'ok', at: Date.now(), message: '' });
+    } catch (e) {
+      setStatus(e.expired ? { state: 'paused', message: '' } : { state: 'error', message: e.message });
+    }
+  })().finally(() => {
+    running = null;
+    if (again) { again = false; syncNow(); }
+  });
+  return running;
+}
+
+// "Connect Google" / "Sync now" buttons: sign in if needed, then sync.
+export async function connect() {
+  try {
+    setStatus({ state: 'syncing', message: '' });
+    if (!tokenValid()) await signIn();
+    if (!meta.email) {
+      const r = await api('https://www.googleapis.com/oauth2/v3/userinfo');
+      meta.email = (await r.json()).email || '';
+    }
+    if (!meta.connected) {
+      // First time on this device: if Drive already has data, ask which copy to keep.
+      const file = await findFile();
+      if (file) {
+        const remote = await download(file.id);
+        choice = { remote, remoteAt: file.updatedAt, fileId: file.id };
+        meta.connected = true;
+        saveMeta();
+        return setStatus({ state: 'choose' });
+      }
+      meta.connected = true;
+      meta.syncedAt = 0;
+      saveMeta();
+    }
+    await syncNow();
+  } catch (e) {
+    setStatus({ state: meta.connected ? 'error' : 'off', message: e.message });
+  }
+}
+
+// Answer to the first-connect question: 'drive' or 'device'.
+export async function resolveChoice(which) {
+  if (!choice) return;
+  const { remote, remoteAt, fileId } = choice;
+  choice = null;
+  meta.fileId = fileId;
+  if (which === 'drive') {
+    applyRemote(remote);
+    meta.syncedAt = remoteAt;
+    saveMeta();
+    setStatus({ state: 'ok', at: Date.now() });
+  } else {
+    // Keep this device's copy: make sure it counts as the newer one, then upload it.
+    if ((getState().updatedAt || 0) <= remoteAt) update((st) => (st.updatedAt = remoteAt + 1), { quiet: true, fromSync: true });
+    meta.syncedAt = remoteAt;
+    saveMeta();
+    await syncNow();
+  }
+}
+
+export function disconnect() {
+  if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.token, () => {});
+  token = null;
+  choice = null;
+  meta = { connected: false };
+  localStorage.removeItem(TOKEN_KEY);
+  saveMeta();
+  setStatus({ state: 'off', at: null, message: '' });
+}
+
+// Numbers for the first-connect question.
+export const summary = (s) => ({ shifts: s?.shifts?.length || 0, events: s?.blocks?.length || 0, tasks: s?.tasks?.length || 0, at: s?.updatedAt || 0 });
+
+// ----- automatic syncing -----
+let timer = null;
+onLocalChange(() => {
+  if (!meta.connected) return;
+  clearTimeout(timer);
+  timer = setTimeout(syncNow, 1500); // wait until you've stopped tapping for a moment
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+window.addEventListener('online', () => syncNow());
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60_000);
+syncNow(); // on opening the app

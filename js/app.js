@@ -7,6 +7,7 @@ import { renderStats } from './stats.js';
 import { taskPanel } from './tasks.js';
 import { PHONE_MQ, isPhone } from './phone.js';
 import { h } from './ui.js';
+import { syncStatus, onSyncStatus, connect } from './sync.js';
 
 // Tasks tab (phone): the task list as a full page.
 const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page' },
@@ -48,5 +49,12 @@ window.addEventListener('hashchange', () => {
   render();
 });
 PHONE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
+// Header button when Google sync needs a tap (sign-in expired or an error).
+const syncBtn = document.querySelector('.sync-btn');
+const showSync = () => { const st = syncStatus(); syncBtn.hidden = !(st.connected && (st.state === 'paused' || st.state === 'error')); };
+syncBtn.addEventListener('click', () => connect());
+onSyncStatus(showSync);
+showSync();
+
 subscribe(render);
 render();
