@@ -915,3 +915,5 @@ body.phone .bottom-tabs a.active i { background: var(--sage); }
 /* Touch: no grey flash when tapping, no callout menu on long press. */
 html { -webkit-tap-highlight-color: transparent; }
 @media (pointer: coarse) { .cal-cell:active { background: var(--line-soft); } }
+.hours-btn { color: var(--muted); }
+.hours-btn.on { background: var(--sage); border-color: var(--sage); color: var(--ink); font-weight: 600; }

@@ -972,6 +972,12 @@ function renderWeek(root) {
     h('h2', { class: 'toolbar-title' }, dayTitle),
     h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
     h('span', { class: 'spacer' }),
+    // Night hours on/off: "24h" shows the whole day, otherwise only your useful hours.
+    h('button', {
+      class: `btn hours-btn ${s.settings.hideNight ? '' : 'on'}`, 'aria-pressed': String(!s.settings.hideNight),
+      title: s.settings.hideNight ? `Showing ${s.settings.freeStart}–${s.settings.freeEnd} · tap to show all 24 hours` : 'Showing all 24 hours · tap to hide the night',
+      onclick: () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); },
+    }, '24h'),
     h('button', { class: 'btn', onclick: goToday }, 'Today'),
     h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))),
