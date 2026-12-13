@@ -804,3 +804,6 @@ body.phone .mode-day .day-free { font-size: .68rem; }
   border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer;
 }
 body.phone .sync-btn:not([hidden]) + .menu-btn { margin-left: .3rem; }
+.gcal { border-top: 1px solid var(--line-soft); margin-top: .8rem; padding-top: .7rem; display: flex; flex-direction: column; gap: .5rem; }
+.gcal-title { margin: 0; font-size: 1rem; }
+.gcal p { margin: 0; }

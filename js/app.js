@@ -8,6 +8,8 @@ import { taskPanel } from './tasks.js';
 import { PHONE_MQ, isPhone } from './phone.js';
 import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect } from './sync.js';
+import './gcal.js'; // Google Calendar copy runs after each sync
+import './gtasks.js'; // and Google Tasks sync
 
 // Tasks tab (phone): the task list as a full page.
 const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page' },

@@ -5,6 +5,8 @@ import { toMin, fmtDur } from './dates.js';
 import { vacationUsed } from './schedule.js';
 import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary } from './sync.js';
+import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal } from './gcal.js';
+import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
 
 // Preset shades: locations stay in one blue-grey family; categories get clear, distinct colours.
 const LOCATION_SHADES = ['#34425e', '#4f6a8f', '#7385a3', '#3e5c6e', '#5a5c82', '#94a3b8'];
@@ -20,8 +22,69 @@ let undoTimer = null;
 // Lets other views link straight to a tab (e.g. the week's "Edit…" activities link).
 export const openSettingsTab = (tab) => { ui.tab = tab; ui.open = null; };
 
-const rerender = () => rootEl?.isConnected && renderSetup(rootEl);
+// Only while Settings is the page on screen (the same #view box holds every page).
+const onSettings = () => ['#settings', '#setup'].includes(location.hash);
+const rerender = () => rootEl?.isConnected && onSettings() && renderSetup(rootEl);
 onSyncStatus(() => { if (ui.tab === 'backup') rerender(); });
+
+// Google Tasks: two-way, shown inside the Google card once you're connected.
+function tasksSection(ago) {
+  const c = gtasksStatus();
+  const head = h('h3', { class: 'gcal-title' }, 'Google Tasks');
+  if (!c.on) {
+    return h('div', { class: 'gcal' }, head,
+      h('p', { class: 'muted small' }, 'Use your “My Tasks” list from Google as the planner’s task list. Changes go both ways: add, rename, tick off or delete a task here or in Google, and the other side follows. The example tasks are removed.'),
+      h('div', { class: 'setup-row' },
+        h('button', { class: 'btn', disabled: c.working, onclick: () => enableTasks() }, c.working ? 'Connecting…' : '☑ Sync with Google Tasks'),
+        c.message ? h('span', { class: 'muted small sync-state error' }, `⚠ ${c.message}`) : null));
+  }
+  const state = c.working ? 'Syncing…'
+    : c.message ? `⚠ ${c.message}`
+    : !c.signedIn ? 'Waiting for sign-in — tap “Sync now”'
+    : !c.allowed ? 'Not allowed on this device yet'
+    : c.at ? `✓ ${c.count} task${c.count === 1 ? '' : 's'} in step · ${ago(c.at)}` : 'Not synced yet';
+  return h('div', { class: 'gcal' }, head,
+    h('div', { class: 'setting' },
+      h('div', {}, h('div', {}, 'Syncing with “My Tasks”'),
+        h('div', { class: `muted small sync-state ${c.message ? 'error' : c.at && c.allowed ? 'ok' : 'paused'}` }, state)),
+      h('div', { class: 'setup-row' },
+        c.signedIn && !c.allowed
+          ? h('button', { class: 'btn primary', onclick: () => enableTasks() }, 'Allow on this device')
+          : h('button', { class: 'btn', disabled: c.working || !c.signedIn, onclick: () => syncTasks() }, 'Sync tasks'),
+        h('button', { class: 'btn', onclick: () => confirm('Stop syncing with Google Tasks? Your tasks stay in the planner and in Google, but changes no longer go across.') && disableTasks() }, 'Stop'))),
+    h('p', { class: 'muted small' }, 'Google Tasks only keeps a date, so a task’s time, length and category stay in the planner.'));
+}
+
+// Google Calendar copy: shown inside the Google card once you're connected.
+function calendarSection(st, ago) {
+  const c = gcalStatus();
+  const head = h('h3', { class: 'gcal-title' }, 'Google Calendar');
+  if (!c.on) {
+    return h('div', { class: 'gcal' }, head,
+      h('p', { class: 'muted small' }, 'Copy your shifts, events and Urlaub into a separate “Shift Planner” calendar, so they show in Google Calendar and its widget. One way only: changes made in Google Calendar aren’t copied back. Your other calendars aren’t touched.'),
+      h('div', { class: 'setup-row' },
+        h('button', { class: 'btn', disabled: c.working, onclick: () => enableCalendar() }, c.working ? 'Copying…' : '📅 Copy to Google Calendar'),
+        c.message ? h('span', { class: 'muted small sync-state error' }, `⚠ ${c.message}`) : null));
+  }
+  const state = c.working ? 'Copying…'
+    : c.message ? `⚠ ${c.message}`
+    : !c.signedIn ? 'Waiting for sign-in — tap “Sync now”'
+    : !c.allowed ? 'Not allowed on this device yet'
+    : c.at ? `✓ ${c.count} events up to date · ${ago(c.at)}` : 'Not copied yet';
+  return h('div', { class: 'gcal' }, head,
+    h('div', { class: 'setting' },
+      h('div', {}, h('div', {}, 'Copying to “Shift Planner” calendar'),
+        h('div', { class: `muted small sync-state ${c.message ? 'error' : c.at && c.allowed ? 'ok' : 'paused'}` }, state)),
+      h('div', { class: 'setup-row' },
+        c.signedIn && !c.allowed
+          ? h('button', { class: 'btn primary', onclick: () => enableCalendar() }, 'Allow on this device')
+          : h('button', { class: 'btn', disabled: c.working || !c.signedIn, onclick: () => copyNow({ force: true }) }, 'Copy now'),
+        h('button', { class: 'btn', onclick: () => confirm('Stop copying to Google Calendar? The “Shift Planner” calendar stays in Google — you can delete it there.') && disableCalendar() }, 'Stop'))),
+    h('div', { class: 'setting' },
+      h('div', {}, h('div', {}, 'Include normal days'), h('div', { class: 'muted small' }, 'The automatic 09–15 working days')),
+      switchEl(c.normal, () => setIncludeNormal(!c.normal))),
+    h('p', { class: 'muted small' }, 'Covers 4 weeks back to 6 months ahead, and updates a few seconds after each change.'));
+}
 
 // Google account: the same data on every device, via a hidden file in your Google Drive.
 function googleCard(s) {
@@ -56,7 +119,9 @@ function googleCard(s) {
           h('div', { class: 'setup-row' },
             h('button', { class: 'btn', disabled: st.state === 'syncing', onclick: () => connect() }, 'Sync now'),
             h('button', { class: 'btn', onclick: () => confirm('Stop syncing on this device? Your data stays here and in Google Drive.') && disconnect() }, 'Disconnect'))),
-        h('p', { class: 'muted small' }, 'Changes sync automatically on every device where you’re connected. Your data is kept in a hidden file in your own Google Drive that only this app can see.')]
+        h('p', { class: 'muted small' }, 'Changes sync automatically on every device where you’re connected. Your data is kept in a hidden file in your own Google Drive that only this app can see.'),
+        tasksSection(ago),
+        calendarSection(st, ago)]
       : [h('p', { class: 'muted' }, 'Connect your Google account to have the same shifts, events and tasks on your phone and computer.'),
         h('div', { class: 'setup-row' },
           h('button', { class: 'btn primary', disabled: st.state === 'syncing', onclick: () => connect() }, st.state === 'syncing' ? 'Connecting…' : 'Connect Google'),

@@ -1,5 +1,5 @@
 // Tasks panel beside the week: a to-do list you can drag onto free time.
-// Tasks live in the app for now; Google Tasks will plug into the same list later.
+// With Google Tasks switched on (Settings → Sync), this list and Google's stay in step.
 import { getState, update, uid, blockType } from './store.js';
 import { fmtDur, parse, iso, today, addDays } from './dates.js';
 import { h } from './ui.js';
@@ -77,6 +77,7 @@ function taskRow(s, t, onDragStart, onPlace) {
     h('button', { class: 'task-delete', title: 'Delete task', onclick: () => update((st) => {
       st.tasks = st.tasks.filter((x) => x.id !== t.id);
       st.blocks.forEach((b) => { if (b.taskId === t.id) delete b.taskId; });
+      if (t.gid) st.tasksGone = [...(st.tasksGone || []), t.gid]; // delete it in Google Tasks too
     }) }, '✕')
   );
 }
@@ -118,7 +119,7 @@ export function taskPanel({ onDragStart, onPlace, onClose }) {
       h('span', { class: 'spacer' }),
       h('button', { class: 'icon-btn', title: 'Hide tasks', onclick: onClose }, '✕')),
     demo ? h('div', { class: 'task-demo' },
-      'Example tasks — your Google Tasks will appear here once connected. ',
+      'Example tasks — connect Google Tasks in Settings → Sync to see your own. ',
       h('button', { class: 'link-btn', onclick: () => update((st) => { st.tasks = st.tasks.filter((t) => !t.demo); }) }, 'Remove examples')) : null,
     input,
     h('p', { class: 'task-tip muted small' }, onDragStart ? '📅 puts a task on the calendar at its date and time · or drag ⠿ to any spot.' : '📅 puts a task on the calendar at its date and time.'),

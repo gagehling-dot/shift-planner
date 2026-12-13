@@ -9,6 +9,9 @@ import { getState, update, replaceAll, onLocalChange } from './store.js';
 
 const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
+// Google Calendar: only calendars this app creates (it can't see or change your other calendars).
+export const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
+export const TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
 const FILE = 'shiftplanner.json';
 const META_KEY = 'shiftplanner.sync'; // { connected, email, syncedAt, fileId }
 const TOKEN_KEY = 'shiftplanner.gtoken'; // { token, exp } — Google access tokens last one hour
@@ -42,34 +45,49 @@ function loadGis() {
   });
   return gisReady;
 }
-const tokenValid = () => token && token.exp > Date.now() + 60_000;
+export const tokenValid = () => !!token && token.exp > Date.now() + 60_000;
+export const hasScope = (scope) => tokenValid() && (token.scope || '').split(' ').includes(scope);
+const wantedScopes = (extra) => [SCOPES, getState().settings.gcalOn ? CAL_SCOPE : '', getState().settings.gtasksOn ? TASKS_SCOPE : '', extra || ''].filter(Boolean).join(' ');
 
 // Must be called from a tap (Google opens a small sign-in window).
-async function signIn() {
+async function signIn(extraScope) {
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
-      scope: SCOPES,
+      scope: wantedScopes(extraScope),
+      include_granted_scopes: true,
       login_hint: meta.email || undefined,
       callback: (r) => {
         if (r.error) return reject(new Error(r.error_description || r.error));
-        token = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000 };
+        token = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scope: r.scope || '' };
         localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
         resolve();
       },
       error_callback: (e) => reject(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed.' : e?.message || 'Sign-in failed.')),
     });
-    client.requestAccessToken({ prompt: meta.connected ? '' : 'consent' });
+    client.requestAccessToken({ prompt: meta.connected && !extraScope ? '' : 'consent' });
   });
 }
 
-async function api(url, opts = {}) {
+// raw: hand back any answer except "signed out" (the calendar code checks 404 / 409 itself).
+export async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers: { Authorization: `Bearer ${token.token}`, ...(opts.headers || {}) } });
   if (res.status === 401) { token = null; localStorage.removeItem(TOKEN_KEY); throw Object.assign(new Error('Google sign-in expired.'), { expired: true }); }
-  if (!res.ok) throw new Error(`Google Drive error ${res.status}`);
+  if (opts.raw) return res;
+  if (!res.ok) throw new Error(`Google error ${res.status}`);
   return res;
 }
+
+// Ask for one more permission (must be called from a tap). Resolves true if it was granted.
+export async function requestScope(scope) {
+  await signIn(scope);
+  return hasScope(scope);
+}
+// Run after each successful Drive sync (the calendar copy hooks in here).
+const afterSync = new Set();
+export const onSynced = (fn) => afterSync.add(fn);
+export const notifyStatus = () => listeners.forEach((l) => l());
 
 // ----- Drive file -----
 async function findFile() {
@@ -140,6 +158,7 @@ export function syncNow() {
       }
       saveMeta();
       setStatus({ state: 'ok', at: Date.now(), message: '' });
+      afterSync.forEach((fn) => fn());
     } catch (e) {
       setStatus(e.expired ? { state: 'paused', message: '' } : { state: 'error', message: e.message });
     }
