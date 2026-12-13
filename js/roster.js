@@ -48,10 +48,17 @@ function applyPaint(date) {
   });
 }
 
+let swipedAt = 0; // a finished month swipe shouldn't also count as tapping a day
+
+function openCell(e) {
+  if (view.editing || Date.now() - swipedAt < 400) return;
+  const cell = e.target.closest('[data-date]');
+  if (cell) showWeekOf(cell.dataset.date); // overview: open that week (the day on the phone)
+}
+
 function startPaint(e) {
   const cell = e.target.closest('[data-date]');
-  if (!cell) return;
-  if (!view.editing) return showWeekOf(cell.dataset.date); // overview: open that week
+  if (!cell || !view.editing) return;
   if (!view.typeId && !view.eraser) return;
   e.preventDefault();
   const date = cell.dataset.date;
@@ -102,7 +109,6 @@ export function renderRoster(root) {
   }
 
   const m = view.month;
-  const gridStart = startOfWeek(m);
   const now = iso(today());
   const monthKey = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
 
@@ -158,7 +164,49 @@ export function renderRoster(root) {
     )
   );
 
-  // --- grid ---
+  const grid = monthGrid(s, m, now);
+  grid.classList.add(view.editing ? 'editing' : 'overview');
+  if (view.editing && view.eraser) grid.classList.add('erasing');
+  grid.addEventListener('pointerdown', startPaint);
+  grid.addEventListener('click', openCell);
+  const swipeBox = h('div', { class: 'cal-swipe' }, grid);
+  if (!view.editing) addMonthSwipe(swipeBox, grid, s, m, now, root);
+
+
+  // --- month summary ---
+  const daysInMonth = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+  const inMonth = Array.from({ length: daysInMonth }, (_, i) => shiftsOn(s, iso(addDays(m, i)))).flat();
+  const offCount = s.daysOff.filter((d) => d.startsWith(monthKey)).length;
+  const vacMonth = s.vacation.filter((d) => d.startsWith(monthKey)).length;
+  const year = m.getFullYear();
+  const used = vacationUsed(s, year);
+  const allowance = Number(s.settings.vacationDays) || 0;
+  const vacCounter = allowance || used
+    ? h('span', { class: 'sum-item vac-counter', title: 'Urlaub on weekdays (not public holidays) counts against your allowance. Change it in Settings → Shifts.' },
+      `🌴 Urlaub ${year}: ${used} of ${allowance} used · ${Math.max(0, allowance - used)} left`)
+    : null;
+  const byType = s.shiftTypes
+    .map((t) => ({ t, n: inMonth.filter((x) => x.typeId === t.id).length }))
+    .filter((x) => x.n);
+  const total = inMonth.reduce((a, x) => a + shiftMinutes(x), 0);
+  const summary = h('div', { class: 'summary' },
+    byType.length
+      ? [byType.map(({ t, n }) => h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: locationColor(t.locationId) } }), `${n}× ${t.name}`)),
+         offCount ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#cbd5e1' } }), `${offCount}× Off`) : null,
+         vacMonth ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#14b8a6' } }), `${vacMonth}× Urlaub`) : null,
+         h('span', { class: 'sum-total' }, `${fmtDur(total)} scheduled`), vacCounter]
+      : [h('span', { class: 'muted' }, 'No shifts this month yet. Tap your shifts in; weekdays without a shift become normal days automatically.'), vacCounter]
+  );
+
+  root.replaceChildren(h('div', { class: 'roster' },
+    toolbar,
+    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster in.`),
+    swipeBox, summary));
+}
+
+// One month's calendar grid (also used for the months peeking in while swiping).
+function monthGrid(s, m, now) {
+  const gridStart = startOfWeek(m);
   const head = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => h('div', { class: 'cal-head' }, d));
   const cells = [];
   const weeks = Math.ceil(((m.getDay() + 6) % 7 + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate()) / 7);
@@ -201,35 +249,58 @@ export function renderRoster(root) {
       )
     );
   }
-  const grid = h('div', { class: `cal-grid ${view.editing ? 'editing' : 'overview'} ${view.editing && view.eraser ? 'erasing' : ''}`, onpointerdown: startPaint }, head, cells);
+  return h('div', { class: 'cal-grid' }, head, cells);
+}
 
-  // --- month summary ---
-  const daysInMonth = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-  const inMonth = Array.from({ length: daysInMonth }, (_, i) => shiftsOn(s, iso(addDays(m, i)))).flat();
-  const offCount = s.daysOff.filter((d) => d.startsWith(monthKey)).length;
-  const vacMonth = s.vacation.filter((d) => d.startsWith(monthKey)).length;
-  const year = m.getFullYear();
-  const used = vacationUsed(s, year);
-  const allowance = Number(s.settings.vacationDays) || 0;
-  const vacCounter = allowance || used
-    ? h('span', { class: 'sum-item vac-counter', title: 'Urlaub on weekdays (not public holidays) counts against your allowance. Change it in Settings → Shifts.' },
-      `🌴 Urlaub ${year}: ${used} of ${allowance} used · ${Math.max(0, allowance - used)} left`)
-    : null;
-  const byType = s.shiftTypes
-    .map((t) => ({ t, n: inMonth.filter((x) => x.typeId === t.id).length }))
-    .filter((x) => x.n);
-  const total = inMonth.reduce((a, x) => a + shiftMinutes(x), 0);
-  const summary = h('div', { class: 'summary' },
-    byType.length
-      ? [byType.map(({ t, n }) => h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: locationColor(t.locationId) } }), `${n}× ${t.name}`)),
-         offCount ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#cbd5e1' } }), `${offCount}× Off`) : null,
-         vacMonth ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#14b8a6' } }), `${vacMonth}× Urlaub`) : null,
-         h('span', { class: 'sum-total' }, `${fmtDur(total)} scheduled`), vacCounter]
-      : [h('span', { class: 'muted' }, 'No shifts this month yet. Tap your shifts in; weekdays without a shift become normal days automatically.'), vacCounter]
-  );
-
-  root.replaceChildren(h('div', { class: 'roster' },
-    toolbar,
-    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster in.`),
-    grid, summary));
+// Phone: swipe left/right for the next/previous month. The neighbouring months slide in
+// beside the current one while your finger moves; up/down still scrolls the page.
+function addMonthSwipe(box, grid, s, m, now, root) {
+  let sw = null;
+  let peeks = null;
+  const month = (k) => new Date(m.getFullYear(), m.getMonth() + k, 1);
+  const setX = (x, animate) => {
+    box.classList.add('swiping');
+    box.classList.toggle('swipe-anim', !!animate);
+    box.style.setProperty('--mx', `${x}px`);
+  };
+  const addPeeks = () => {
+    if (peeks) return;
+    const peek = (k) => {
+      const g = monthGrid(s, month(k), now);
+      g.classList.add('overview', 'cal-peek', k < 0 ? 'prev' : 'next');
+      g.setAttribute('aria-hidden', 'true');
+      return g;
+    };
+    peeks = [peek(-1), peek(1)];
+    box.append(...peeks);
+  };
+  const reset = () => { box.classList.remove('swiping', 'swipe-anim'); peeks?.forEach((p) => p.remove()); peeks = null; };
+  box.addEventListener('touchstart', (ev) => {
+    sw = ev.touches.length === 1 ? { x: ev.touches[0].clientX, y: ev.touches[0].clientY, t: Date.now(), lock: null, dx: 0 } : null;
+  }, { passive: true });
+  box.addEventListener('touchmove', (ev) => {
+    if (!sw) return;
+    const t = ev.touches[0];
+    const dx = t.clientX - sw.x;
+    const dy = t.clientY - sw.y;
+    if (!sw.lock && Math.hypot(dx, dy) > 10) sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+    if (sw.lock !== 'h') return;
+    addPeeks();
+    sw.dx = dx;
+    setX(dx, false);
+  }, { passive: true });
+  const end = () => {
+    if (!sw) return;
+    const { lock, dx, t } = sw;
+    sw = null;
+    if (lock !== 'h') return;
+    swipedAt = Date.now();
+    const speed = Math.abs(dx) / Math.max(1, Date.now() - t);
+    if (Math.abs(dx) < 60 && speed < 0.4) { setX(0, true); return setTimeout(reset, 200); } // spring back
+    const dir = dx < 0 ? 1 : -1;
+    setX(-dir * (grid.offsetWidth + 16), true); // the next month glides fully into place…
+    setTimeout(() => { view.month = month(dir); renderRoster(root); }, 190); // …then it's drawn for real
+  };
+  box.addEventListener('touchend', end, { passive: true });
+  box.addEventListener('touchcancel', end, { passive: true });
 }

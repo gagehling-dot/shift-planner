@@ -902,3 +902,14 @@ body.phone .bottom-tabs a.active i { background: var(--sage); }
 .wrow-seg { background: color-mix(in srgb, var(--c) 55%, var(--bg)); }
 .wrow-seg.block { background: color-mix(in srgb, var(--c) 45%, var(--surface)); }
 .cal-cell .shift-tag, .cal-chip { filter: none; }
+
+/* Month swipe: the grid follows the finger, the months before/after slide in beside it. */
+.cal-swipe { position: relative; margin: 0 1rem; overflow-x: clip; }
+.cal-swipe .cal-grid { margin: 0; }
+.cal-swipe .cal-grid.overview { touch-action: pan-y; }
+.cal-swipe.swiping > .cal-grid { transform: translateX(var(--mx, 0px)); will-change: transform; }
+.cal-swipe.swipe-anim > .cal-grid { transition: transform .18s cubic-bezier(.2, .7, .3, 1); }
+.cal-peek { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+.cal-swipe.swiping > .cal-peek.prev { transform: translateX(calc(var(--mx, 0px) - 100% - 16px)); }
+.cal-swipe.swiping > .cal-peek.next { transform: translateX(calc(var(--mx, 0px) + 100% + 16px)); }
+@media (max-width: 700px) { .cal-swipe { margin: 0 .5rem; } }
