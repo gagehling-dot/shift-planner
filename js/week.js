@@ -913,6 +913,15 @@ export function placeTaskAndOpen(task) {
   location.hash = '#day';
 }
 export function renderWeekView(root) { mode = 'week'; renderWeek(root); }
+// Night hours on/off: "24h" (on) shows the whole day, off shows only your useful hours.
+export function hoursToggle(s, before) {
+  return h('button', {
+    class: `btn hours-btn ${s.settings.hideNight ? '' : 'on'}`, 'aria-pressed': String(!s.settings.hideNight),
+    title: s.settings.hideNight ? `Showing ${s.settings.freeStart}–${s.settings.freeEnd} · tap to show all 24 hours` : 'Showing all 24 hours · tap to hide the night',
+    onclick: () => { before?.(); update((st) => (st.settings.hideNight = !st.settings.hideNight)); },
+  }, '24h');
+}
+
 export function renderDay(root) { mode = 'day'; renderWeek(root); }
 
 function renderWeek(root) {
@@ -956,9 +965,7 @@ function renderWeek(root) {
   const viewMenu = h('div', { class: 'view-menu-wrap' },
     h('button', { class: `btn view-menu-btn ${view.viewMenu ? 'open' : ''}`, onclick: () => { view.viewMenu = !view.viewMenu; renderWeek(root); } }, 'View ▾'),
     view.viewMenu ? h('div', { class: 'view-menu' },
-      switchRow('Free time labels', 'Hours free in each gap', s.settings.showFree !== false, () => update((st) => (st.settings.showFree = st.settings.showFree === false))),
-      switchRow('Night hours', `${s.settings.freeEnd}–${s.settings.freeStart}`, !s.settings.hideNight,
-        () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); })
+      switchRow('Free time labels', 'Hours free in each gap', s.settings.showFree !== false, () => update((st) => (st.settings.showFree = st.settings.showFree === false)))
     ) : null);
   const step = (n) => { if (mode === 'day') view.dayStart = addDays(view.dayStart, n * dayCount()); else view.weekStart = addDays(ws, n * 7); renderWeek(root); };
   const goToday = () => { view.dayStart = today(); view.weekStart = startOfWeek(today()); view.scrolled = false; renderWeek(root); };
@@ -972,12 +979,7 @@ function renderWeek(root) {
     h('h2', { class: 'toolbar-title' }, dayTitle),
     h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
     h('span', { class: 'spacer' }),
-    // Night hours on/off: "24h" shows the whole day, otherwise only your useful hours.
-    h('button', {
-      class: `btn hours-btn ${s.settings.hideNight ? '' : 'on'}`, 'aria-pressed': String(!s.settings.hideNight),
-      title: s.settings.hideNight ? `Showing ${s.settings.freeStart}–${s.settings.freeEnd} · tap to show all 24 hours` : 'Showing all 24 hours · tap to hide the night',
-      onclick: () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); },
-    }, '24h'),
+    hoursToggle(s, () => { view.scrolled = false; }),
     h('button', { class: 'btn', onclick: goToday }, 'Today'),
     h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))),
@@ -990,6 +992,7 @@ function renderWeek(root) {
     h('span', { class: 'spacer' }),
     stamp.cats,
     h('span', { class: 'toolbar-sep' }),
+    hoursToggle(s, () => { view.scrolled = false; }),
     h('button', {
       class: `btn tasks-btn ${s.settings.showPlan ? 'open' : ''}`, title: 'Plan the week: goals, free time and tasks',
       onclick: () => {

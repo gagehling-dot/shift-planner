@@ -4,7 +4,7 @@ import { getState, blockType, shiftColor } from './store.js';
 import { addDays, iso, today, startOfWeek, fmtDay, fmtDur, fmtWeekRange, weekNumber, toMin } from './dates.js';
 import { daySegments, freeGaps, blocksOn, isVacation, isDayOff } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
-import { openDay } from './week.js';
+import { openDay, hoursToggle } from './week.js';
 import { h } from './ui.js';
 
 const view = { weekStart: startOfWeek(today()) };
@@ -13,8 +13,9 @@ export function renderWeekBars(root) {
   const s = getState();
   const ws = view.weekStart;
   const days = Array.from({ length: 7 }, (_, i) => iso(addDays(ws, i)));
-  const a = toMin(s.settings.freeStart);
-  const b = toMin(s.settings.freeEnd) || 1440;
+  // Same 24h switch as the Day tab: the whole day, or only your useful hours.
+  const a = s.settings.hideNight ? toMin(s.settings.freeStart) : 0;
+  const b = s.settings.hideNight ? toMin(s.settings.freeEnd) || 1440 : 1440;
   const pct = (m) => ((Math.min(Math.max(m, a), b) - a) / (b - a)) * 100;
   const now = iso(today());
   const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
@@ -43,7 +44,7 @@ export function renderWeekBars(root) {
   });
 
   const ticks = [];
-  for (let m = Math.ceil(a / 240) * 240; m <= b; m += 240) ticks.push(m);
+  for (let m = Math.ceil(a / 240) * 240; m < b || (m === b && b < 1440); m += 240) ticks.push(m);
   const weekBlocks = days.flatMap((d) => blocksOn(s, d));
   const goals = s.blockTypes.filter((t) => t.goal).map((t) => ({ t, n: weekBlocks.filter((x) => x.typeId === t.id).length }));
 
@@ -53,6 +54,7 @@ export function renderWeekBars(root) {
       h('h2', { class: 'toolbar-title' }, fmtWeekRange(ws), h('span', { class: 'muted small' }, ` · W${weekNumber(ws)}`)),
       h('button', { class: 'btn', onclick: () => { view.weekStart = addDays(ws, 7); renderWeekBars(root); } }, '›'),
       h('span', { class: 'spacer' }),
+      hoursToggle(s),
       h('button', { class: 'btn', onclick: () => { view.weekStart = startOfWeek(today()); renderWeekBars(root); } }, 'Today')),
     h('div', { class: 'wbars-body' },
       h('div', { class: 'wrow wrow-scale' }, h('span', { class: 'wrow-day' }),
