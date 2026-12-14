@@ -697,14 +697,20 @@ function segmentEl(seg) {
       isRepeating(b) ? h('span', { class: 'rep-mark', title: 'Repeats' }, ' ↻') : null,
       b.info ? h('span', { class: 'rep-mark', title: b.info }, ' 📝') : null),
     h('span', { class: 'seg-meta' }, `${b.start}–${b.end}`),
-    b.place ? h('span', { class: 'seg-meta seg-place' }, `📍 ${b.place}`) : null,
+    b.place ? h('span', { class: 'seg-meta seg-place' }, `📍 ${placeLabel(b.place)}`) : null,
     b.note && !task ? h('span', { class: 'seg-meta' }, activityName(b)) : null,
     h('div', { class: 'resize', title: 'Drag to change the end' })
   );
 }
 
 // Hover text for an event: name, time, and location / notes when there are any.
-const blockTitle = (b, t) => [`${t.name}: ${blockLabel(b)} ${b.start}–${b.end}`, b.place && `📍 ${b.place}`, b.info].filter(Boolean).join('\n');
+const blockTitle = (b, t) => [`${t.name}: ${blockLabel(b)} ${b.start}–${b.end}`, b.place && `📍 ${placeLabel(b.place)}`, b.info].filter(Boolean).join('\n');
+
+// Location → Google Maps: a pasted Maps link opens as it is, anything else becomes a Maps search
+// (on Android this opens the Maps app).
+const isLink = (v) => /^https?:\/\//i.test(v);
+export const mapsUrl = (place) => (isLink(place) ? place : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`);
+const placeLabel = (place) => (isLink(place) ? 'Maps link' : place);
 
 function gapEl(gap) {
   const dur = gap.end - gap.start;
@@ -771,10 +777,13 @@ function blockToolbar(b, dayIndex) {
     b.place || b.info || view.moreFor === seriesIdOf(b.id)
       ? [h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, '📍'),
           h('input', {
-            class: 'tb-note tb-place', type: 'text', value: b.place || '', maxlength: 80, placeholder: 'Location', 'aria-label': 'Location',
+            class: 'tb-note tb-place', type: 'text', value: b.place || '', maxlength: 500, placeholder: 'Address, place or Maps link', 'aria-label': 'Location',
             onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
+            // keep the Maps button in step while typing
+            oninput: (e) => { const a = e.target.parentNode.querySelector('.tb-map'); const v = e.target.value.trim(); a.hidden = !v; a.href = v ? mapsUrl(v) : '#'; },
             onchange: (e) => editBlock(b.id, (x) => { x.place = e.target.value.trim(); if (!x.place) delete x.place; if (!x.place && !x.info) view.moreFor = null; }),
-          })),
+          }),
+          h('a', { class: 'tb-btn tb-map', href: b.place ? mapsUrl(b.place) : '#', hidden: !b.place, target: '_blank', rel: 'noopener', title: 'Open in Google Maps' }, 'Maps ↗')),
         h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, '📝'),
           h('textarea', {
             class: 'tb-note tb-info', rows: 2, maxlength: 500, placeholder: 'Notes, address, what to bring…', 'aria-label': 'Notes',
