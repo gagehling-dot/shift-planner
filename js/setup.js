@@ -61,29 +61,29 @@ function calendarSection(st, ago) {
   const head = h('h3', { class: 'gcal-title' }, 'Google Calendar');
   if (!c.on) {
     return h('div', { class: 'gcal' }, head,
-      h('p', { class: 'muted small' }, 'Copy your shifts, events and Urlaub into a separate “Shift Planner” calendar, so they show in Google Calendar and its widget. One way only: changes made in Google Calendar aren’t copied back. Your other calendars aren’t touched.'),
+      h('p', { class: 'muted small' }, 'Keep your shifts, events and Urlaub in a separate “Shift Planner” calendar, so they show in Google Calendar and its widget — and so Claude can read and change them. Changes made in that calendar come back to the app. Your other calendars aren’t touched.'),
       h('div', { class: 'setup-row' },
-        h('button', { class: 'btn', disabled: c.working, onclick: () => enableCalendar() }, c.working ? 'Copying…' : '📅 Copy to Google Calendar'),
+        h('button', { class: 'btn', disabled: c.working, onclick: () => enableCalendar() }, c.working ? 'Linking…' : '📅 Link Google Calendar'),
         c.message ? h('span', { class: 'muted small sync-state error' }, `⚠ ${c.message}`) : null));
   }
-  const state = c.working ? 'Copying…'
+  const state = c.working ? 'Syncing…'
     : c.message ? `⚠ ${c.message}`
     : !c.signedIn ? 'Waiting for sign-in — tap “Sync now”'
     : !c.allowed ? 'Not allowed on this device yet'
-    : c.at ? `✓ ${c.count} events up to date · ${ago(c.at)}` : 'Not copied yet';
+    : c.at ? `✓ ${c.count} events in sync · ${ago(c.at)}${c.pulled && Date.now() - c.pulled.at < 86400_000 ? ` · ${c.pulled.count} change${c.pulled.count === 1 ? '' : 's'} from Google ${ago(c.pulled.at)}` : ''}` : 'Not synced yet';
   return h('div', { class: 'gcal' }, head,
     h('div', { class: 'setting' },
-      h('div', {}, h('div', {}, 'Copying to “Shift Planner” calendar'),
+      h('div', {}, h('div', {}, 'Linked with “Shift Planner” calendar'),
         h('div', { class: `muted small sync-state ${c.message ? 'error' : c.at && c.allowed ? 'ok' : 'paused'}` }, state)),
       h('div', { class: 'setup-row' },
         c.signedIn && !c.allowed
           ? h('button', { class: 'btn primary', onclick: () => enableCalendar() }, 'Allow on this device')
-          : h('button', { class: 'btn', disabled: c.working || !c.signedIn, onclick: () => copyNow({ force: true }) }, 'Copy now'),
-        h('button', { class: 'btn', onclick: () => confirm('Stop copying to Google Calendar? The “Shift Planner” calendar stays in Google — you can delete it there.') && disableCalendar() }, 'Stop'))),
+          : h('button', { class: 'btn', disabled: c.working || !c.signedIn, onclick: () => copyNow({ force: true }) }, 'Sync now'),
+        h('button', { class: 'btn', onclick: () => confirm('Unlink Google Calendar? The “Shift Planner” calendar stays in Google — you can delete it there.') && disableCalendar() }, 'Stop'))),
     h('div', { class: 'setting' },
       h('div', {}, h('div', {}, 'Include normal days'), h('div', { class: 'muted small' }, 'The automatic 09–15 working days')),
       switchEl(c.normal, () => setIncludeNormal(!c.normal))),
-    h('p', { class: 'muted small' }, 'Covers 4 weeks back to 6 months ahead, and updates a few seconds after each change.'));
+    h('p', { class: 'muted small' }, 'Covers 4 weeks back to 6 months ahead. Your changes go to Google a few seconds after you make them; changes made in Google arrive when the app syncs (on opening it, and every 5 minutes while it’s open). If an event was changed on both sides, Google’s version wins.'));
 }
 
 // Google account: the same data on every device, via a hidden file in your Google Drive.

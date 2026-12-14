@@ -1,11 +1,16 @@
-// Google Calendar copy (one way: planner → Google).
+// Google Calendar link (two way).
 // Shifts, events, all-day events and Urlaub days from 4 weeks ago to 6 months ahead are mirrored
 // into a calendar called "Shift Planner" that this app creates. Your other calendars are never
 // touched — the permission used only covers calendars this app made.
 //
+// Changes made in that calendar (by you or by Claude) come back: edited events update the planner
+// item, deleted ones are deleted here, and new ones become planner items (a shift if the name is a
+// shift type, Urlaub if it says Urlaub, otherwise an event with a guessed category). If an item was
+// changed on both sides, Google's version wins. A copy of the data is kept before applying.
+//
 // Each planner item gets a fixed Google event id (derived from its own id), so running the copy
 // twice — or from two devices at once — updates the same events instead of duplicating them.
-import { getState, update, shiftType, blockType, locationName } from './store.js';
+import { getState, update, uid, shiftType, blockType, locationName } from './store.js';
 import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { shiftsOn, blocksOn, isVacation } from './schedule.js';
 import { addDays, iso, parse, today, toMin } from './dates.js';
@@ -31,6 +36,7 @@ export const gcalStatus = () => {
     count: local.count || 0,
     message: local.message || '',
     normal: s.settings.gcalNormal !== false,
+    pulled: local.pulled || null, // { count, at }: last time changes came in from Google
   };
 };
 
@@ -124,35 +130,252 @@ async function call(url, opts = {}, tries = 4) {
   return res;
 }
 
-async function ensureCalendar() {
-  const id = getState().settings.gcalId;
-  if (id) {
-    const r = await call(`${BASE}/calendars/${encodeURIComponent(id)}`);
-    if (r.ok) return id;
-    if (r.status !== 404 && r.status !== 403) throw new Error(`Google Calendar error ${r.status}`);
-  }
-  // First time (or the calendar was deleted in Google): make a new one.
-  const r = await call(`${BASE}/calendars`, { method: 'POST', ...json({ summary: 'Shift Planner', description: 'Shifts and events copied from the Shift Planner app.', timeZone: TZ }) });
-  if (!r.ok) throw new Error(`Couldn’t create the calendar (${r.status})`);
-  const created = (await r.json()).id;
-  update((st) => (st.settings.gcalId = created)); // shared through Drive, so other devices use the same calendar
-  return created;
+// ----- reading Google's side -----
+// Berlin wall-clock date and time of an event's start or end.
+const berlinFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+function edge(x) {
+  if (!x) return { date: '', hm: null };
+  if (x.date) return { date: x.date, hm: null };
+  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(x.dateTime)) return { date: x.dateTime.slice(0, 10), hm: x.dateTime.slice(11, 16) };
+  const p = Object.fromEntries(berlinFmt.formatToParts(new Date(x.dateTime)).map((q) => [q.type, q.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}` };
 }
+const edgeKey = (e) => (e.hm ? `${e.date} ${e.hm}` : e.date);
+// What counts as "the same event" on both sides: name, place, notes and times (not colour).
+const norm = (ev) => hash(JSON.stringify([(ev.summary || '').trim(), (ev.location || '').trim(), (ev.description || '').trim(), edgeKey(edge(ev.start)), edgeKey(edge(ev.end))]));
 
-async function existingEvents(calId) {
+async function remoteEvents(calId) {
   const days = windowDays();
   const timeMin = new Date(`${days[0]}T00:00:00`).toISOString();
   const timeMax = new Date(`${nextDay(days[days.length - 1])}T00:00:00`).toISOString();
   const found = new Map();
   let page = '';
   do {
-    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
+    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,status,summary,location,description,start,end,colorId,recurrence,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
     if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
     const j = await r.json();
-    for (const it of j.items || []) found.set(it.id, it.extendedProperties?.private?.h || '');
+    for (const it of j.items || []) if (it.status !== 'cancelled') found.set(it.id, it);
     page = j.nextPageToken || '';
   } while (page);
   return found;
+}
+
+// ----- turning Google events into planner items -----
+const lc = (t) => (t || '').trim().toLowerCase();
+const isUrlaub = (title) => /urlaub|vacation|🌴/i.test(title || '');
+const dayBefore = (d) => iso(addDays(parse(d), -1));
+
+function matchLocation(st, text) {
+  const t = lc(text);
+  if (!t) return '';
+  return st.locations.find((l) => lc(l.name) === t)?.id ?? st.locations.find((l) => t.includes(lc(l.name)))?.id ?? null; // null: unknown place
+}
+const matchShiftType = (st, title) => st.shiftTypes.find((t) => lc(t.name) === lc(title)) || null;
+
+// Category for a new event: by activity name, then category name, then Google colour.
+function guessCategory(st, g) {
+  const title = lc(g.summary);
+  for (const t of st.blockTypes) {
+    const a = t.activities?.find((x) => lc(x.name) === title);
+    if (a) return { typeId: t.id, activity: a };
+  }
+  const byName = st.blockTypes.find((t) => title && title.split(/\W+/).includes(lc(t.name)));
+  if (byName) return { typeId: byName.id };
+  if (g.colorId && g.colorId !== '8' && GOOGLE_COLORS[g.colorId] && st.blockTypes.length) {
+    const [r, gg, b] = rgb(GOOGLE_COLORS[g.colorId]);
+    let best = null;
+    let bestD = Infinity;
+    for (const t of st.blockTypes) {
+      if (!/^#[0-9a-f]{6}$/i.test(t.color || '')) continue;
+      const [r2, g2, b2] = rgb(t.color);
+      const d = (r - r2) ** 2 + (gg - g2) ** 2 + (b - b2) ** 2;
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    if (best) return { typeId: best.id };
+  }
+  const fallback = st.blockTypes.find((t) => /other|errands/i.test(t.name)) || st.blockTypes[0];
+  return { typeId: fallback?.id || '' };
+}
+
+function repeatFrom(g) {
+  const rule = (g.recurrence || []).find((x) => x.startsWith('RRULE:'));
+  if (!rule) return null;
+  const p = Object.fromEntries(rule.slice(6).split(';').map((kv) => kv.split('=')));
+  const n = Number(p.INTERVAL || 1);
+  const every = p.FREQ === 'DAILY' && n === 1 ? 'day' : p.FREQ === 'WEEKLY' && n === 1 ? 'week' : p.FREQ === 'WEEKLY' && n === 2 ? '2weeks' : p.FREQ === 'MONTHLY' && n === 1 ? 'month' : null;
+  if (!every) return null;
+  const until = p.UNTIL ? `${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}` : '';
+  return { every, until };
+}
+
+// Start/end as planner times. Events stay within their first day (except shifts, which may run overnight).
+function times(g, shift = false) {
+  const a = edge(g.start);
+  const b = edge(g.end);
+  const end = b.date === a.date ? b.hm : shift && b.date === nextDay(a.date) ? b.hm : '00:00';
+  return { date: a.date, start: a.hm, end };
+}
+
+// A brand-new event made in Google Calendar (by you or Claude).
+function importNew(st, g) {
+  const title = (g.summary || '').trim();
+  if (g.start?.date) {
+    const start = g.start.date;
+    const end = g.end?.date ? dayBefore(g.end.date) : start;
+    if (isUrlaub(title)) {
+      for (let d = start; d <= end; d = nextDay(d)) if (!st.vacation.includes(d)) st.vacation.push(d);
+      return;
+    }
+    const cat = g.colorId ? guessCategory(st, g).typeId : '';
+    st.allDay.push({ id: uid(), title: title || 'Untitled', start, end: end < start ? start : end, typeId: cat });
+    return;
+  }
+  const type = matchShiftType(st, title);
+  if (type) {
+    const t = times(g, true);
+    st.shifts.push({ id: uid(), date: t.date, typeId: type.id, start: t.start, end: t.end, locationId: matchLocation(st, g.location) ?? type.locationId ?? '' });
+    return;
+  }
+  const t = times(g);
+  const { typeId, activity } = guessCategory(st, g);
+  const repeat = repeatFrom(g);
+  st.blocks.push({
+    id: uid(), date: t.date, typeId, activityId: activity?.id || '', title: activity?.name || '', note: activity ? '' : title,
+    start: t.start, end: t.end, place: g.location || '', info: g.description || '', ...(repeat ? { repeat } : {}),
+  });
+}
+
+const [kindOf, idOf] = [(key) => key.slice(0, 1), (key) => key.slice(2)];
+
+// Deleted in Google → deleted here.
+function applyDelete(st, key) {
+  const id = idOf(key);
+  switch (kindOf(key)) {
+    case 's':
+      if (id.startsWith('auto-')) { const d = id.slice(5); if (!st.daysOff.includes(d)) st.daysOff.push(d); }
+      else st.shifts = st.shifts.filter((x) => x.id !== id);
+      break;
+    case 'b': {
+      const [sid, date] = id.split('@');
+      const b = st.blocks.find((x) => x.id === sid);
+      if (!b) break;
+      if (date || b.repeat) (b.skip ||= []).push(date || b.date); // one date of a series
+      else st.blocks = st.blocks.filter((x) => x.id !== sid);
+      break;
+    }
+    case 'a': st.allDay = st.allDay.filter((x) => x.id !== id); break;
+    case 'v': st.vacation = st.vacation.filter((d) => d !== id); break;
+  }
+}
+
+// Changed in Google → change it here (keeping what Google can't hold, like the category).
+function applyChange(st, key, g) {
+  const id = idOf(key);
+  const kind = kindOf(key);
+  const allDayNow = !!g.start?.date;
+  const title = (g.summary || '').trim();
+  if (kind === 's' && !allDayNow) {
+    const t = times(g, true);
+    const type = matchShiftType(st, title);
+    const loc = matchLocation(st, g.location);
+    if (id.startsWith('auto-')) {
+      const date = id.slice(5);
+      const auto = st.shiftTypes.find((x) => x.auto);
+      const ty = type || auto;
+      if (t.date !== date && !st.daysOff.includes(date)) st.daysOff.push(date);
+      st.shifts.push({ id: uid(), date: t.date, typeId: ty?.id || '', start: t.start, end: t.end, locationId: loc ?? ty?.locationId ?? '' });
+      return;
+    }
+    const x = st.shifts.find((y) => y.id === id);
+    if (!x) return;
+    Object.assign(x, { date: t.date, start: t.start, end: t.end }, type ? { typeId: type.id } : {}, loc !== null ? { locationId: loc } : {});
+    return;
+  }
+  if (kind === 'b' && !allDayNow) {
+    const [sid, date] = id.split('@');
+    let b = st.blocks.find((x) => x.id === sid);
+    if (!b) return;
+    if (date || b.repeat) {
+      // One date of a series changed: take it out of the series as its own event.
+      const on = date || b.date;
+      (b.skip ||= []).push(on);
+      const { repeat, skip, ...single } = b;
+      b = { ...single, id: uid(), date: on };
+      st.blocks.push(b);
+    }
+    const t = times(g);
+    const label = b.note || blockType(b.typeId).activities?.find((a) => a.id === b.activityId)?.name || b.title || blockType(b.typeId).name;
+    Object.assign(b, { date: t.date, start: t.start, end: t.end, place: g.location || '', info: g.description || '' });
+    if (title !== label) b.note = title;
+    return;
+  }
+  if (kind === 'a' && allDayNow && !isUrlaub(title)) {
+    const x = st.allDay.find((y) => y.id === id);
+    if (!x) return;
+    const end = g.end?.date ? dayBefore(g.end.date) : g.start.date;
+    Object.assign(x, { title: title || 'Untitled', start: g.start.date, end: end < g.start.date ? g.start.date : end });
+    return;
+  }
+  // Became something else (e.g. timed ↔ all-day, Urlaub moved): replace it.
+  applyDelete(st, key);
+  importNew(st, g);
+}
+
+const hexToKey = (id) => {
+  try { return new TextDecoder().decode(new Uint8Array(id.slice(2).match(/../g).map((x) => parseInt(x, 16)))); } catch { return ''; }
+};
+
+/**
+ * Brings changes made in Google Calendar into the planner. Returns how many were applied
+ * and which Google events must not be deleted afterwards.
+ * synced: for each event id, the fingerprint both sides had after the last complete run.
+ */
+function pullChanges(remote, synced) {
+  const s = getState();
+  const first = windowDays()[0];
+  const mine = new Map([...desiredEvents(s)].map(([key, b]) => [eventId(key), { key, b }]));
+  const ops = [];
+  const keep = new Set();
+  const deletes = [];
+  for (const [id, last] of Object.entries(synced)) {
+    const m = mine.get(id);
+    if (!m) continue; // deleted here: Google's copy goes
+    const g = remote.get(id);
+    if (!g) {
+      if (norm(m.b) === last) deletes.push(m.key); // untouched here, gone in Google
+      continue;
+    }
+    if (norm(g) !== last) ops.push((st) => applyChange(st, m.key, g)); // edited in Google (wins over an edit here)
+  }
+  for (const [id, g] of remote) {
+    if (id.startsWith('sp') && hexToKey(id).match(/^[sbav]:/)) {
+      if (edge(g.start).date < first) keep.add(id); // started before the window: leave alone
+      continue;
+    }
+    ops.push((st) => importNew(st, g)); // made in Google: becomes a planner item, and Google gets the planner's copy
+  }
+  // Safety: a mass disappearance (calendar emptied, wrong account…) is not applied.
+  if (deletes.length > 15 && deletes.length > Object.keys(synced).length / 3) deletes.length = 0;
+  for (const key of deletes) ops.push((st) => applyDelete(st, key));
+  if (!ops.length) return { count: 0, keep };
+  localStorage.setItem('shiftplanner.backup-before-gcal', JSON.stringify(s));
+  update((st) => { for (const op of ops) op(st); });
+  return { count: ops.length, keep };
+}
+
+async function ensureCalendar() {
+  const id = getState().settings.gcalId;
+  if (id) {
+    const r = await call(`${BASE}/calendars/${encodeURIComponent(id)}`);
+    if (r.ok) return { calId: id, fresh: false };
+    if (r.status !== 404 && r.status !== 403) throw new Error(`Google Calendar error ${r.status}`);
+  }
+  // First time (or the calendar was deleted in Google): make a new one.
+  const r = await call(`${BASE}/calendars`, { method: 'POST', ...json({ summary: 'Shift Planner', description: 'Shifts and events from the Shift Planner app. Changes made here are copied back to the app.', timeZone: TZ }) });
+  if (!r.ok) throw new Error(`Couldn’t create the calendar (${r.status})`);
+  const created = (await r.json()).id;
+  update((st) => { st.settings.gcalId = created; st.gcalSynced = {}; }); // shared through Drive, so other devices use the same calendar
+  return { calId: created, fresh: true };
 }
 
 // A few requests at a time, so a first copy of a few hundred events stays quick but polite.
@@ -168,43 +391,49 @@ async function pool(tasks, size = 4) {
   if (errors.length) throw errors[0];
 }
 
+const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
+  const h = hash(JSON.stringify(body));
+  return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h } }, h }];
+}));
+
+// Two-way: first take in what changed in Google, then make Google match the planner.
 export async function copyNow({ force = false } = {}) {
   const s = getState();
   if (working || !s.settings.gcalOn || !hasScope(CAL_SCOPE)) return;
-  const want = desiredEvents(s);
-  const bodies = new Map([...want].map(([key, body]) => {
-    const h = hash(JSON.stringify(body));
-    return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h } }, h }];
-  }));
-  const sig = hash([...bodies.values()].map((b) => b.id + b.h).sort().join('|') + (s.settings.gcalId || ''));
-  // Nothing changed since this device's last copy (and it's recent): skip.
-  if (!force && local.sig === sig && Date.now() - (local.at || 0) < 6 * 3600_000) return;
+  const sig = hash([...bodiesFor(s).values()].map((b) => b.id + b.h).sort().join('|') + (s.settings.gcalId || ''));
+  // Nothing changed here and Google was checked a moment ago: skip.
+  if (!force && local.sig === sig && Date.now() - (local.at || 0) < 60_000) return;
 
   working = true;
   local.message = '';
   notifyStatus();
   try {
-    const calId = await ensureCalendar();
-    const have = await existingEvents(calId);
+    const { calId, fresh } = await ensureCalendar();
+    const remote = await remoteEvents(calId);
+    const pulled = fresh ? { count: 0, keep: new Set() } : pullChanges(remote, getState().gcalSynced || {});
+    if (pulled.count) local.pulled = { count: pulled.count, at: Date.now() };
+
+    const bodies = bodiesFor(getState());
     const url = `${BASE}/calendars/${encodeURIComponent(calId)}/events`;
     const tasks = [];
     for (const [id, b] of bodies) {
       const { h, ...body } = b;
-      if (!have.has(id)) {
+      const g = remote.get(id);
+      if (!g) {
         tasks.push(async () => {
           let r = await call(url, { method: 'POST', ...json(body) });
           if (r.status === 409) r = await call(`${url}/${id}`, { method: 'PUT', ...json({ ...body, status: 'confirmed' }) }); // was deleted before: bring it back
           if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
         });
-      } else if (have.get(id) !== h) {
+      } else if (g.extendedProperties?.private?.h !== h || norm(g) !== norm(body)) {
         tasks.push(async () => {
           const r = await call(`${url}/${id}`, { method: 'PUT', ...json(body) });
           if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
         });
       }
     }
-    for (const id of have.keys()) {
-      if (!bodies.has(id)) {
+    for (const id of remote.keys()) {
+      if (!bodies.has(id) && !pulled.keep.has(id)) {
         tasks.push(async () => {
           const r = await call(`${url}/${id}`, { method: 'DELETE' });
           if (!r.ok && r.status !== 404 && r.status !== 410) throw new Error(`Google Calendar error ${r.status}`);
@@ -212,7 +441,11 @@ export async function copyNow({ force = false } = {}) {
       }
     }
     await pool(tasks);
-    local = { at: Date.now(), count: bodies.size, sig, message: '' };
+    // Both sides now match: remember each event's fingerprint (shared with your other devices).
+    const synced = Object.fromEntries([...bodies].map(([id, b]) => [id, norm(b)]));
+    if (JSON.stringify(synced) !== JSON.stringify(getState().gcalSynced || {})) update((st) => (st.gcalSynced = synced), { quiet: true });
+    const sig2 = hash([...bodies.values()].map((b) => b.id + b.h).sort().join('|') + (getState().settings.gcalId || ''));
+    local = { ...local, at: Date.now(), count: bodies.size, sig: sig2, message: '' };
   } catch (e) {
     local.message = e.expired ? '' : e.message;
   } finally {
@@ -221,6 +454,7 @@ export async function copyNow({ force = false } = {}) {
     notifyStatus();
   }
 }
+
 
 // What would be copied (for checking), without contacting Google.
 export const previewEvents = () => [...desiredEvents(getState())].map(([key, b]) => ({ id: eventId(key), ...b }));
@@ -257,3 +491,6 @@ onSynced(() => {
   clearTimeout(timer);
   timer = setTimeout(() => copyNow(), 2500);
 });
+
+// For checking the two-way logic without contacting Google.
+export const _test = { pullChanges, bodiesFor, norm, eventId };
