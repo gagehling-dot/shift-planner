@@ -6,7 +6,7 @@
 import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
 import { shiftsOn, isDayOff, isVacation, blocksOn, allDayOn, vacationUsed } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
-import { showWeekOf } from './week.js';
+import { showWeekOf, dueReminders } from './week.js';
 import { isPhone } from './phone.js';
 import { addDays, fmtMonth, iso, parse, startOfWeek, today, toMin, fmtDur, isWeekend } from './dates.js';
 import { h } from './ui.js';
@@ -219,6 +219,7 @@ function monthGrid(s, m, now) {
     const vac = isVacation(s, ds);
     const allDay = allDayOn(s, ds);
     const events = blocksOn(s, ds).sort((a, b) => toMin(a.start) - toMin(b.start));
+    const rem = dueReminders(s, ds);
     cells.push(
       h('div', {
         class: ['cal-cell', d.getMonth() !== m.getMonth() && 'other', isWeekend(d) && 'weekend', ds === now && 'today'].filter(Boolean).join(' '),
@@ -226,7 +227,8 @@ function monthGrid(s, m, now) {
       },
         h('div', { class: 'cal-top' },
           h('div', { class: 'cal-num' }, d.getDate()),
-          holiday ? h('span', { class: 'cal-holiday', title: holiday }, holiday) : null),
+          holiday ? h('span', { class: 'cal-holiday', title: holiday }, holiday) : null,
+          rem.length ? h('span', { class: 'cal-rem', title: rem.map((t) => t.title).join('\n') }, `☑${rem.length > 1 ? rem.length : ''}`) : null),
         allDay.map((e) => h('span', { class: 'cal-allday', style: { '--c': e.typeId ? blockType(e.typeId).color : '#64748b' }, title: e.title }, e.title || 'Untitled')),
         h('div', { class: 'cal-chips' },
           vac ? h('span', { class: 'shift-chip vac-chip', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'shift-chip off-chip', title: 'Off' }, 'Off') : null,

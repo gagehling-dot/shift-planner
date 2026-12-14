@@ -239,7 +239,9 @@ function blockPointer(e, body, el) {
   if (!block) return;
   e.stopPropagation();
   if (view.tool === 'erase') { e.preventDefault(); return removeOccurrence(block); }
-  const hold = touchHold(e, el);
+  // Its ends, once it's selected, resize straight away; anything else needs a short hold on touch.
+  const quickResize = el.classList.contains('selected') && e.target.closest('.resize, .resize-top');
+  const hold = quickResize ? null : touchHold(e, el);
   if (!hold) e.preventDefault();
 
   const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
@@ -317,7 +319,8 @@ function shiftPointer(e, el) {
   const shift = findShift(getState(), id);
   if (!shift) return;
   e.stopPropagation();
-  const hold = touchHold(e, el);
+  const quickResize = el.classList.contains('selected') && e.target.closest('.resize, .resize-top');
+  const hold = quickResize ? null : touchHold(e, el);
   if (!hold) e.preventDefault();
 
   const draggable = !el.classList.contains('continued');
@@ -599,6 +602,12 @@ function allDayToolbar(ev, startIndex, n = 7) {
       h('button', { class: 'tb-btn wide danger', onclick: () => { view.selectedAllDay = null; update((st) => (st.allDay = st.allDay.filter((x) => x.id !== ev.id))); } }, 'Delete'),
       h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => selectBlock(null) }, '✕'))
   );
+}
+
+// Tasks due on a day that aren't done and aren't on the calendar yet: shown as reminders.
+export function dueReminders(s, ds) {
+  return s.tasks.filter((t) => !t.done && t.due === ds && !s.blocks.some((b) => b.taskId === t.id))
+    .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 
 function allDayStrip(s, days) {
@@ -1018,6 +1027,7 @@ function renderWeek(root) {
     if (!ghost) weekFree += free;
     const holiday = berlinHoliday(ds);
     const off = isDayOff(s, ds);
+    const reminders = dueReminders(s, ds);
 
     const header = h('div', { class: `day-head ${ds === now ? 'today' : ''} ${isWeekend(d) ? 'weekend' : ''}` },
       h('div', { class: 'day-name' }, fmtDay(d), ' ', h('strong', {}, fmtDayNum(d))),
@@ -1025,6 +1035,7 @@ function renderWeek(root) {
         h('span', { class: 'day-free' }, free ? `${fmtDur(free)} free` : 'no free time'),
         off && isVacation(s, ds) ? h('span', { class: 'tag vacation', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'tag off', title: 'Marked off' }, 'Off') : null,
         holiday ? h('span', { class: 'tag holiday', title: holiday }, holiday) : null,
+        reminders.length ? h('a', { class: 'tag rem', href: '#tasks', title: `Due this day:\n${reminders.map((t) => `${t.time ? t.time + ' ' : ''}${t.title}`).join('\n')}` }, `☑ ${reminders.length}`) : null,
         off ? h('button', { class: 'add-shift', title: 'Undo day off', onclick: () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== ds); st.vacation = st.vacation.filter((x) => x !== ds); }) }, '↺') : null,
         h('button', { class: `add-shift ${view.addShiftDate === ds ? 'active' : ''}`, title: 'Add a shift on this day', onclick: () => openAddShift(ds) }, '+')
       )
@@ -1032,7 +1043,10 @@ function renderWeek(root) {
 
     const body = h('div', { class: 'day-body', dataset: { date: ds }, style: { height: `${pxFor(range.end - range.start)}px` }, onpointerdown: onBodyDown },
       s.settings.showFree !== false ? gaps.map(gapEl) : null,
-      layoutLanes(segs).map(segmentEl)
+      layoutLanes(segs).map(segmentEl),
+      // Reminders with a time: a small flag at that time (just a marker, taps go through).
+      reminders.filter((t) => t.time && toMin(t.time) >= range.start && toMin(t.time) <= range.end)
+        .map((t) => h('div', { class: 'rem-flag', style: { top: `${yFor(toMin(t.time))}px` } }, h('span', {}, `☑ ${t.time} ${t.title}`)))
     );
     const dayIndex = days.findIndex((x) => iso(x) === ds);
     if (!ghost && selected && selected.date === ds) body.append(blockToolbar(selected, dayIndex));
@@ -1186,4 +1200,23 @@ function renderWeek(root) {
     scroller.scrollTop = Math.max(0, yFor(roundTo(toMin(s.settings.freeStart) - 60, 60)));
     view.scrolled = true;
   }
+  keepAbovePanel(scroller);
+}
+
+// Phone / narrow screens: the edit panel docks at the bottom. Give the grid room to scroll and
+// move the selected event up so it isn't hidden behind the panel.
+function keepAbovePanel(scroller) {
+  const tb = [...scroller.querySelectorAll('.block-toolbar')].find((x) => getComputedStyle(x).position === 'fixed');
+  scroller.style.paddingBottom = tb ? `${tb.offsetHeight + 12}px` : '';
+  const sel = tb && scroller.querySelector('.seg.selected');
+  if (!sel) return;
+  const r = sel.getBoundingClientRect();
+  const sr = scroller.getBoundingClientRect();
+  const stickyBottom = scroller.querySelector('.allday')?.getBoundingClientRect().bottom ?? sr.top;
+  const visibleBottom = Math.min(tb.getBoundingClientRect().top, sr.bottom) - 10;
+  if (r.bottom <= visibleBottom && r.top >= stickyBottom) return;
+  // Bring the bottom above the panel, but never push the top under the day headers.
+  let by = r.bottom - visibleBottom;
+  if (r.top - by < stickyBottom + 6 || r.top < stickyBottom) by = r.top - stickyBottom - 6;
+  scroller.scrollBy({ top: by, behavior: 'smooth' });
 }
