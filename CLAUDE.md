@@ -1,0 +1,68 @@
+# Shift Planner
+
+Personal shift + free-time planner (installable web app / PWA). Work shifts at Berlin locations,
+free-time blocks by category, tasks, stats. Used on Mac and phone.
+
+## Stack
+- Plain HTML/CSS + vanilla JavaScript ES modules. **No framework, no build step, no npm.**
+- All state in the browser (`localStorage`), synced across devices via a hidden file in the
+  user's Google Drive (appdata). No backend server.
+- Google APIs called directly from the browser (Google Identity Services token model).
+- Repo: github.com/gagehling-dot/shift-planner, branch `main`. The live site is served from GitHub;
+  `sw.js` gives offline support there (not on localhost).
+
+## Run
+- `python3 serve.py` → http://localhost:5317 (sends no-cache headers; just reload after edits).
+- No tests and no linter. Check changes in the browser, at desktop width and at phone width (≤700px).
+
+## Files
+- `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
+- `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
+  still work). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
+- `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
+  safe lookups (`shiftType`, `blockType`, `locationColor` …).
+- `js/schedule.js` – turns stored data into what a day looks like: shifts on a day, automatic
+  normal days, repeating blocks, free gaps, lane layout.
+- `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
+- `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
+- `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
+- `js/stats.js`, `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel).
+- `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
+- `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
+  `js/gtasks.js` – two-way Google Tasks sync.
+- `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
+- `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
+- `mockups/` – design experiments, git-ignored. Don't edit unless asked.
+
+## Data model (see comments in `store.js`)
+- Dates are local `"YYYY-MM-DD"` strings, times `"HH:MM"`; maths in minutes since midnight.
+  Weeks start Monday. Locale `en-GB`. Google Calendar uses time zone `Europe/Berlin`.
+- **Shift with `end <= start` runs past midnight** into the next day (e.g. Nachtdienst 20:00–08:00).
+  The day after a night shift gets no automatic normal day.
+- **Automatic normal day**: Mon–Fri in a month that has entries, unless the day has its own shift,
+  is off/Urlaub, is a Berlin holiday, or follows a night shift. Normal days are never stored.
+  Settings can switch them off (`settings.autoNormal`) or pick other weekdays (`settings.normalDays`);
+  the shift type marked `auto` gives the times.
+- Shifts are coloured by **location** (blue-grey family); blocks by **category**.
+- Repeating blocks: one series with `repeat` + `skip`; repeats appear as id `seriesId@date`.
+- `state.version` is the schema version (currently 6). **Any change to the stored shape needs a step in `migrate()`
+  and a version bump**, so data already on the phone and in Drive keeps working.
+- Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup` (`DEVICE_SETTINGS`
+  in `sync.js`). `gcal.js` and `gtasks.js` keep their own per-device run info in `localStorage`
+  (`shiftplanner.gcal`, `shiftplanner.gtasks`); that is bookkeeping, not app state.
+
+## Rules
+- Views never touch `localStorage` directly; read with `getState()`, write with `update()`.
+- Lookups must survive deleted types/locations (use the safe lookup helpers).
+- Google: only use scopes already in `sync.js` (`drive.appdata`, `userinfo.email`, `calendar.app.created`,
+  `tasks`). Calendar and Tasks scopes are asked for only when switched on in Settings.
+  Never touch the user's other calendars. Conflicts: Google's version wins for Calendar/Tasks.
+- `sw.js` is network-first and always asks for fresh files, so normal edits need nothing. Bump
+  `VERSION` in `sw.js` only when `sw.js` itself changes, so phones pick up the new worker.
+- Keep UI text in English, short and plain. Keep code comments in the same plain style.
+- Commit after each finished change with a short message describing what the user will notice.
+
+## Session routine
+1. Read `progress.md` first.
+2. Plan in plan mode for anything bigger than a small fix.
+3. Before ending: update `progress.md` (done / next / known issues) and commit.

@@ -1,7 +1,7 @@
 // App state and persistence.
-// For now everything is saved in this browser (localStorage). The rest of the
-// app only talks to this module, so syncing through Google Calendar can be
-// added here later without touching the views.
+// Everything is saved in this browser (localStorage). The rest of the app only
+// talks to this module. sync.js copies the state to Google Drive so every
+// device sees the same data.
 
 const KEY = 'shiftplanner.v1';
 export const NO_LOCATION_COLOR = '#9aa5b5'; // shifts without a location
