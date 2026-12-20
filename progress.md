@@ -3,6 +3,12 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Phone turned sideways: side rail, compact toolbar, full week grid, 1/3/5 days
+- Reminders (30 min, 7:30 that day, 1 day, 1 week, custom) as Google Calendar alerts
+- Import .ics calendar files (Settings → Sync), no duplicates on re-import
+- Task window: date, time, length, category, notes, reminders, put on calendar
+- Home office days: Month view paint + 🏠 in the add-shift panel; synced to Google Calendar
+- Smoother dragging: neighbours make room live, drop lands where shown
 - Google Calendar: two-way sync with the app's own "Shift Planner" calendar
 - Location opens Google Maps; readable text on selected events
 - Reminders on days, easier resizing on touch, event stays above the edit panel
@@ -23,8 +29,27 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - (nothing recorded yet)
 
 ## Next up
-- (add your next features here, one line each)
+- Android app with a home-screen widget (Next · Week · Month tabs); design in `mockups/widgets.html`
+- Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
+- Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared
+- Separate "Shift Planner – normal days" calendar, so At a Glance can hide normal days while Claude still sees them
+- "Copy for Claude" button that copies a text summary of plans
+- Readable summary file in Google Drive for Claude
+- Dedicated Claude connector for the app (adds goals and tasks; needs its own server)
+- iPhone version (maybe later)
 
 ## Known issues / notes
 - No automated tests; everything is checked by hand in the browser.
 - Old links `#roster` and `#setup` still route to Month and Settings; keep them working.
+- Two-way Calendar sync not yet confirmed through the real account; test event "Test from Claude" (Sat 19 Dec 2026, 11:00) may still be in the calendar
+- On a selected short event (about 1 h), the bottom drag handle can cover the location line
+- Changes made in Google Calendar only arrive while the app is open (on opening, then every 5 min); the first sync after an update only sends to Google
+- Category of events made in Google Calendar is guessed and can be wrong
+- If more than about a third of events vanish from Google at once, those deletions are ignored on purpose (also blocks a real large clean-up in Google)
+- The Mac's Google sign-in had expired, so Mac changes weren't syncing until signing in again
+- Reminders only work with Google Calendar sync switched on; task reminders need a date and a time
+- A "7:30 that day" reminder on an event before 7:30 fires at 7:30 the day before
+- Reminders edited in Google come back only as "minutes before"; task reminder events (☑) are one way
+- .ics import: complex repeat rules (several weekdays, "2nd Tuesday") import only the first date
+- Landscape layout is chosen by screen shape (short and wide), not by touch; a very short desktop window gets it too
+- `mockups/` folder (design styles, widget designs) isn't in git or on GitHub; it exists only on this Mac

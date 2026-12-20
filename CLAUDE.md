@@ -19,6 +19,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
 - `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
   still work). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
+  A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
+  full week grid; `isPhone()` is false there.
 - `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
   safe lookups (`shiftType`, `blockType`, `locationColor` …).
 - `js/schedule.js` – turns stored data into what a day looks like: shifts on a day, automatic
@@ -26,10 +28,11 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
 - `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
 - `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
-- `js/stats.js`, `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel).
+- `js/stats.js`, `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
 - `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
-  `js/gtasks.js` – two-way Google Tasks sync.
+  `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
+- `js/reminders.js` – reminder chips; reminders reach the phone as Google Calendar alerts (no server).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
@@ -45,7 +48,10 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   the shift type marked `auto` gives the times.
 - Shifts are coloured by **location** (blue-grey family); blocks by **category**.
 - Repeating blocks: one series with `repeat` + `skip`; repeats appear as id `seriesId@date`.
-- `state.version` is the schema version (currently 6). **Any change to the stored shape needs a step in `migrate()`
+- `homeOffice` is a list of dates: only a marker, shifts and hours stay as they are.
+- `reminders` on shifts, blocks and tasks: `[{ min }]` (minutes before) or `[{ at: 'HH:MM' }]` (that day).
+  Only sent to Google once an item has had reminders, so other events aren't re-sent.
+- `state.version` is the schema version (currently 8). **Any change to the stored shape needs a step in `migrate()`
   and a version bump**, so data already on the phone and in Drive keeps working.
 - Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup` (`DEVICE_SETTINGS`
   in `sync.js`). `gcal.js` and `gtasks.js` keep their own per-device run info in `localStorage`
