@@ -1,28 +1,39 @@
-// Stats: how often you did each category / activity per week or month, plus work time.
+// Stats: how often you did each category / activity per week, month or year, plus work time
+// and days (Urlaub, home office, days off).
 import { getState, locationName, locationColor } from './store.js';
 import { addDays, fmtDur, fmtMonth, fmtWeekRange, iso, startOfWeek, today, toMin, weekNumber } from './dates.js';
-import { shiftsOn, blocksOn } from './schedule.js';
+import { shiftsOn, blocksOn, vacationUsed } from './schedule.js';
 import { h } from './ui.js';
 import { isPhone } from './phone.js';
 
-const TREND = { week: 8, month: 6 }; // how many periods the small bar charts show
+const TREND = { week: 8, month: 6 }; // how many periods the small bar charts show (a year shows its 12 months)
 const view = { mode: 'week', anchor: today(), open: new Set() }; // open: expanded rows on the phone
 
 // ----- periods -----
 
 function periodStart(mode, d) {
-  return mode === 'week' ? startOfWeek(d) : new Date(d.getFullYear(), d.getMonth(), 1);
+  if (mode === 'week') return startOfWeek(d);
+  return mode === 'year' ? new Date(d.getFullYear(), 0, 1) : new Date(d.getFullYear(), d.getMonth(), 1);
 }
 function shiftPeriod(mode, start, n) {
-  return mode === 'week' ? addDays(start, 7 * n) : new Date(start.getFullYear(), start.getMonth() + n, 1);
+  if (mode === 'week') return addDays(start, 7 * n);
+  return mode === 'year' ? new Date(start.getFullYear() + n, 0, 1) : new Date(start.getFullYear(), start.getMonth() + n, 1);
 }
 function periodDays(mode, start) {
-  const n = mode === 'week' ? 7 : new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
-  return Array.from({ length: n }, (_, i) => iso(addDays(start, i)));
+  const end = shiftPeriod(mode, start, 1);
+  const out = [];
+  for (let d = start; d < end; d = addDays(d, 1)) out.push(iso(d));
+  return out;
 }
-const periodLabel = (mode, start) => (mode === 'week' ? fmtWeekRange(start) : fmtMonth(start));
+const periodLabel = (mode, start) => (mode === 'week' ? fmtWeekRange(start) : mode === 'year' ? String(start.getFullYear()) : fmtMonth(start));
 const shortLabel = (mode, start) =>
   mode === 'week' ? `W${weekNumber(start)}` : start.toLocaleDateString('en-GB', { month: 'short' });
+
+// Everything the cards show for one stretch of days.
+function stats(state, mode, start) {
+  const days = periodDays(mode, start);
+  return { start, label: periodLabel(mode, start), short: shortLabel(mode, start), blocks: blockStats(state, days), shifts: shiftStats(state, days), days: dayStats(state, days) };
+}
 
 // ----- numbers -----
 
@@ -47,6 +58,13 @@ function blockStats(state, days) {
     byType.set(b.typeId, t);
   }
   return byType;
+}
+
+// Urlaub, home office and days off in a stretch of days.
+function dayStats(state, days) {
+  const set = new Set(days);
+  const count = (list) => (list || []).filter((d) => set.has(d)).length;
+  return { vacation: count(state.vacation), home: count(state.homeOffice), off: count(state.daysOff) };
 }
 
 function shiftStats(state, days) {
@@ -95,25 +113,24 @@ function deltaText(now, before, mode) {
   return `${d > 0 ? '+' : '−'}${Math.abs(d)} vs last ${mode}`;
 }
 
-// Weekly goal: how many of the given weeks reached it.
-function goalLine(state, t, periods, idx) {
+// Weekly goal: how many of the weeks in the period reached it.
+function goalLine(state, t, ctx) {
   if (!t.goal) return null;
-  const countIn = (start) => {
-    return periodDays('week', start).flatMap((d) => blocksOn(state, d)).filter((b) => b.typeId === t.id).length;
-  };
+  const countIn = (start) => periodDays('week', start).flatMap((d) => blocksOn(state, d)).filter((b) => b.typeId === t.id).length;
   let weeks;
   let text;
   if (view.mode === 'week') {
-    weeks = periods.map((p) => p.start);
-    const now = countIn(periods[idx].start);
+    weeks = ctx.trend.map((p) => p.start);
+    const now = countIn(ctx.cur.start);
     text = now >= t.goal ? `Goal reached ✓ (${t.goal}× a week)` : `${now} of ${t.goal} this week · ${t.goal - now} to go`;
   } else {
-    // Weeks that start in this month.
-    const m = periods[idx].start;
+    // Weeks that start in this month / year.
+    const m = ctx.cur.start;
+    const end = shiftPeriod(view.mode, m, 1);
     weeks = [];
     let d = startOfWeek(m);
     if (d < m) d = addDays(d, 7);
-    for (; d.getMonth() === m.getMonth(); d = addDays(d, 7)) weeks.push(d);
+    for (; d < end; d = addDays(d, 7)) weeks.push(d);
     text = `Goal: ${t.goal}× a week`;
   }
   const past = weeks.filter((w) => addDays(w, 7) <= today()); // finished weeks only
@@ -125,9 +142,9 @@ function goalLine(state, t, periods, idx) {
       : `Reached in ${hit} of ${past.length} week${past.length > 1 ? 's' : ''}`) : null);
 }
 
-function categoryCard(state, t, periods, idx) {
-  const cur = periods[idx].blocks.get(t.id) || { count: 0, minutes: 0, activities: new Map() };
-  const prev = idx > 0 ? periods[idx - 1].blocks.get(t.id)?.count || 0 : null;
+function categoryCard(state, t, ctx) {
+  const cur = ctx.cur.blocks.get(t.id) || { count: 0, minutes: 0, activities: new Map() };
+  const prev = ctx.prev ? ctx.prev.blocks.get(t.id)?.count || 0 : null;
 
   const rows = [...cur.activities.entries()]
     .map(([id, a]) => ({ name: t.activities.find((x) => x.id === id)?.name || `Other ${t.name.toLowerCase()}`, ...a }))
@@ -139,10 +156,10 @@ function categoryCard(state, t, periods, idx) {
       h('span', { class: 'stat-value' }, `${cur.count}×`),
       h('span', { class: 'stat-sub' }, cur.minutes ? fmtDur(cur.minutes) : 'nothing planned')),
     prev != null ? h('div', { class: 'stat-delta muted small' }, deltaText(cur.count, prev, view.mode)) : null,
-    goalLine(state, t, periods, idx),
-    trendBars(periods.map((p, i) => {
+    goalLine(state, t, ctx),
+    trendBars(ctx.trend.map((p) => {
       const v = p.blocks.get(t.id) || { count: 0, minutes: 0 };
-      return { value: v.count, text: `${v.count}× · ${fmtDur(v.minutes)}`, label: p.label, short: p.short, current: i === idx };
+      return { value: v.count, text: `${v.count}× · ${fmtDur(v.minutes)}`, label: p.label, short: p.short, current: p.current };
     }), t.color, 'Times'),
     rows.length
       ? h('ul', { class: 'stat-list' }, rows.map((r) =>
@@ -151,9 +168,9 @@ function categoryCard(state, t, periods, idx) {
   );
 }
 
-function shiftCard(state, periods, idx) {
-  const cur = periods[idx].shifts;
-  const prevMin = idx > 0 ? periods[idx - 1].shifts.minutes : null;
+function shiftCard(state, ctx) {
+  const cur = ctx.cur.shifts;
+  const prevMin = ctx.prev ? ctx.prev.shifts.minutes : null;
   const hours = (m) => Math.round(m / 6) / 10;
 
   const typeRows = state.shiftTypes
@@ -169,8 +186,8 @@ function shiftCard(state, periods, idx) {
     prevMin != null
       ? h('div', { class: 'stat-delta muted small' }, prevMin === cur.minutes ? `same as last ${view.mode}` : `${cur.minutes > prevMin ? '+' : '−'}${fmtDur(Math.abs(cur.minutes - prevMin))} vs last ${view.mode}`)
       : null,
-    trendBars(periods.map((p, i) => ({
-      value: p.shifts.minutes, text: `${hours(p.shifts.minutes)}h · ${p.shifts.count} shifts`, label: p.label, short: p.short, current: i === idx,
+    trendBars(ctx.trend.map((p) => ({
+      value: p.shifts.minutes, text: `${hours(p.shifts.minutes)}h · ${p.shifts.count} shifts`, label: p.label, short: p.short, current: p.current,
     })), '#475569', 'Hours worked'),
     typeRows.length
       ? h('ul', { class: 'stat-list' }, typeRows.map((r) =>
@@ -181,6 +198,32 @@ function shiftCard(state, periods, idx) {
         h('li', {}, h('span', { class: 'stat-name' }, h('span', { class: 'swatch', style: { background: locationColor(id) } }), locationName(id) || 'No location'),
           h('span', { class: 'stat-num' }, `${r.count}×`), h('span', { class: 'muted small' }, fmtDur(r.minutes)))))
       : null
+  );
+}
+
+// Days: Urlaub (with what's left of the year's allowance), home office days and days off.
+function daysCard(state, ctx) {
+  const d = ctx.cur.days;
+  const year = ctx.cur.start.getFullYear();
+  const allowance = Number(state.settings.vacationDays) || 0;
+  const used = vacationUsed(state, year);
+  const rows = [
+    ['🌴 Urlaub', d.vacation, '#14b8a6'],
+    ['🏠 Home office', d.home, '#b08d57'],
+    ['Off', d.off, '#cbd5e1'],
+  ];
+  return h('section', { class: 'card stat-card', style: { '--c': '#14b8a6' } },
+    h('div', { class: 'stat-head' }, h('span', { class: 'swatch' }), h('h3', {}, 'Days')),
+    h('div', { class: 'stat-hero' },
+      h('span', { class: 'stat-value' }, `${d.vacation}`),
+      h('span', { class: 'stat-sub' }, `Urlaub day${d.vacation === 1 ? '' : 's'} · ${d.home} home office`)),
+    allowance || used ? h('div', { class: 'stat-delta muted small', title: 'Urlaub on weekdays that aren’t public holidays counts against the allowance (Settings → Shifts).' },
+      `${year}: ${used} of ${allowance} Urlaub days used · ${Math.max(0, allowance - used)} left`) : null,
+    trendBars(ctx.trend.map((p) => ({
+      value: p.days.vacation + p.days.home, text: `🌴 ${p.days.vacation} · 🏠 ${p.days.home}`, label: p.label, short: p.short, current: p.current,
+    })), '#14b8a6', 'Urlaub and home office days'),
+    h('ul', { class: 'stat-list' }, rows.map(([name, n, c]) =>
+      h('li', {}, h('span', { class: 'stat-name' }, h('span', { class: 'swatch', style: { background: c } }), name), h('span', { class: 'stat-num' }, `${n}`), h('span', { class: 'muted small' }, n === 1 ? 'day' : 'days'))))
   );
 }
 
@@ -201,24 +244,29 @@ function phoneRow(key, { name, color, value, sub, trend }, card, rerender) {
       h('span', { class: 'stat-row-chev' }, open ? '▾' : '▸')),
     open ? h('div', { class: 'stat-row-body' }, card) : null);
 }
-function phoneRows(s, periods, idx, rerender) {
+function phoneRows(s, ctx, rerender) {
   const cats = s.blockTypes.map((t) => {
-    const cur = periods[idx].blocks.get(t.id) || { count: 0, minutes: 0 };
+    const cur = ctx.cur.blocks.get(t.id) || { count: 0, minutes: 0 };
     const weekNow = view.mode === 'week' && t.goal ? cur.count : null;
     const sub = weekNow != null
       ? (weekNow >= t.goal ? `✓ goal ${t.goal}× reached` : `${weekNow} of ${t.goal} · ${t.goal - weekNow} to go`)
       : cur.minutes ? fmtDur(cur.minutes) : 'nothing planned';
     return phoneRow(`cat:${t.id}`, {
       name: t.name, color: t.color, value: `${cur.count}×`, sub,
-      trend: periods.map((p) => p.blocks.get(t.id)?.count || 0),
-    }, categoryCard(s, t, periods, idx), rerender);
+      trend: ctx.trend.map((p) => p.blocks.get(t.id)?.count || 0),
+    }, categoryCard(s, t, ctx), rerender);
   });
-  const sh = periods[idx].shifts;
+  const sh = ctx.cur.shifts;
   const shifts = phoneRow('shifts', {
     name: 'Shifts', color: '#475569', value: fmtDur(sh.minutes) || '0h', sub: `${sh.count} shift${sh.count === 1 ? '' : 's'}`,
-    trend: periods.map((p) => p.shifts.minutes),
-  }, shiftCard(s, periods, idx), rerender);
-  return [shifts, ...cats];
+    trend: ctx.trend.map((p) => p.shifts.minutes),
+  }, shiftCard(s, ctx), rerender);
+  const dd = ctx.cur.days;
+  const days = phoneRow('days', {
+    name: 'Days', color: '#14b8a6', value: `🌴 ${dd.vacation}`, sub: `🏠 ${dd.home} home office · ${dd.off} off`,
+    trend: ctx.trend.map((p) => p.days.vacation + p.days.home),
+  }, daysCard(s, ctx), rerender);
+  return [shifts, days, ...cats];
 }
 
 // ----- page -----
@@ -229,13 +277,20 @@ export function renderStats(root) {
   const selected = periodStart(mode, view.anchor);
   const n = TREND[mode];
 
-  // The selected period is last in the trend, so the bars show how you got here.
-  const periods = Array.from({ length: n }, (_, i) => {
-    const start = shiftPeriod(mode, selected, i - (n - 1));
-    const days = periodDays(mode, start);
-    return { start, label: periodLabel(mode, start), short: shortLabel(mode, start), blocks: blockStats(s, days), shifts: shiftStats(s, days) };
-  });
-  const idx = n - 1;
+  // Week / month: the selected period is last in the trend, so the bars show how you got here.
+  // Year: the whole year's totals, with the 12 months as the trend.
+  let ctx;
+  if (mode === 'year') {
+    const now = today();
+    const trend = Array.from({ length: 12 }, (_, i) => {
+      const m = new Date(selected.getFullYear(), i, 1);
+      return { ...stats(s, 'month', m), short: m.toLocaleDateString('en-GB', { month: 'narrow' }), current: m.getFullYear() === now.getFullYear() && i === now.getMonth() };
+    });
+    ctx = { cur: stats(s, 'year', selected), prev: stats(s, 'year', shiftPeriod('year', selected, -1)), trend };
+  } else {
+    const trend = Array.from({ length: n }, (_, i) => ({ ...stats(s, mode, shiftPeriod(mode, selected, i - (n - 1))), current: i === n - 1 }));
+    ctx = { cur: trend[n - 1], prev: trend[n - 2], trend };
+  }
 
   const go = (k) => { view.anchor = shiftPeriod(mode, selected, k); renderStats(root); };
   const setMode = (m) => { view.mode = m; renderStats(root); };
@@ -248,24 +303,25 @@ export function renderStats(root) {
     h('button', { class: 'btn', onclick: () => go(1) }, '›'),
     h('span', { class: 'spacer' }),
     h('div', { class: 'seg-toggle' },
-      ['week', 'month'].map((m) => h('button', { class: mode === m ? 'on' : '', onclick: () => setMode(m) }, m === 'week' ? 'W' : 'M')))) : h('div', { class: 'toolbar' },
+      ['week', 'month', 'year'].map((m) => h('button', { class: mode === m ? 'on' : '', onclick: () => setMode(m) }, m[0].toUpperCase())))) : h('div', { class: 'toolbar' },
     h('div', { class: 'segmented' },
-      ['week', 'month'].map((m) => h('button', { class: mode === m ? 'active' : '', onclick: () => setMode(m) }, m === 'week' ? 'Week' : 'Month'))),
+      ['week', 'month', 'year'].map((m) => h('button', { class: mode === m ? 'active' : '', onclick: () => setMode(m) }, m[0].toUpperCase() + m.slice(1)))),
     h('button', { class: 'btn', onclick: () => go(-1) }, '‹'),
-    h('button', { class: 'btn', onclick: () => { view.anchor = today(); renderStats(root); } }, mode === 'week' ? 'This week' : 'This month'),
+    h('button', { class: 'btn', onclick: () => { view.anchor = today(); renderStats(root); } }, `This ${mode}`),
     h('button', { class: 'btn', onclick: () => go(1) }, '›'),
     h('h2', { class: 'toolbar-title' }, periodLabel(mode, selected))
   );
 
-  const anything = periods[idx].blocks.size || periods[idx].shifts.count;
+  const anything = ctx.cur.blocks.size || ctx.cur.shifts.count || ctx.cur.days.vacation || ctx.cur.days.home || ctx.cur.days.off;
 
   root.replaceChildren(h('div', { class: 'stats' },
     toolbar,
     anything ? null : h('p', { class: 'muted stats-empty' }, `Nothing planned this ${mode} yet.`),
     phone
-      ? h('div', { class: 'stat-rows' }, phoneRows(s, periods, idx, () => renderStats(root)))
+      ? h('div', { class: 'stat-rows' }, phoneRows(s, ctx, () => renderStats(root)))
       : h('div', { class: 'stat-grid' },
-        s.blockTypes.map((t) => categoryCard(s, t, periods, idx)),
-        shiftCard(s, periods, idx))
+        shiftCard(s, ctx),
+        daysCard(s, ctx),
+        s.blockTypes.map((t) => categoryCard(s, t, ctx)))
   ));
 }

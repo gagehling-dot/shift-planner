@@ -28,7 +28,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
 - `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
 - `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
-- `js/stats.js`, `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
+- `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
 - `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
