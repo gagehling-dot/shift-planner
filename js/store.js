@@ -89,7 +89,7 @@ function defaults() {
     daysOff: [],
     // 'YYYY-MM-DD' home office days: just a marker; shifts and hours stay as they are.
     homeOffice: [],
-    // { id, title, due: 'YYYY-MM-DD' | '', time: 'HH:MM' | '', minutes, typeId, done, demo }
+    // { id, title, due: 'YYYY-MM-DD' | '', time: 'HH:MM' | '', minutes, typeId, notes?, done, demo }
     // Local for now; Google Tasks will feed this list once connected.
     tasks: exampleTasks(),
   };

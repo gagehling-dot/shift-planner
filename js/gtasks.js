@@ -31,14 +31,16 @@ export const gtasksStatus = () => ({
   message: local.message || '',
 });
 
-const fingerprint = (t) => JSON.stringify([t.title || '', t.due || '', !!t.done]);
+// Notes only count once a task has some, so tasks synced before notes existed aren't all sent again.
+const fingerprint = (t) => JSON.stringify([t.title || '', t.due || '', !!t.done, ...(t.notes ? [t.notes] : [])]);
 const toGoogle = (t) => ({
   title: t.title || '',
   due: t.due ? `${t.due}T00:00:00.000Z` : null,
   status: t.done ? 'completed' : 'needsAction',
+  ...(t.notes != null ? { notes: t.notes } : {}),
   ...(t.done ? {} : { completed: null }),
 });
-const fromGoogle = (g) => ({ title: g.title || '', due: g.due ? g.due.slice(0, 10) : '', done: g.status === 'completed' });
+const fromGoogle = (g) => ({ title: g.title || '', due: g.due ? g.due.slice(0, 10) : '', done: g.status === 'completed', notes: g.notes || '' });
 const json = (body) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 async function call(url, opts = {}, tries = 3) {
@@ -54,7 +56,7 @@ async function fetchAll() {
   const out = [];
   let page = '';
   do {
-    const r = await call(`${BASE}/lists/${LIST}/tasks?maxResults=100&showCompleted=true&showHidden=true&showDeleted=true&fields=items(id,title,due,status,updated,deleted,completed),nextPageToken${page ? `&pageToken=${page}` : ''}`);
+    const r = await call(`${BASE}/lists/${LIST}/tasks?maxResults=100&showCompleted=true&showHidden=true&showDeleted=true&fields=items(id,title,notes,due,status,updated,deleted,completed),nextPageToken${page ? `&pageToken=${page}` : ''}`);
     if (!r.ok) throw new Error(`Google Tasks error ${r.status}`);
     const j = await r.json();
     out.push(...(j.items || []));

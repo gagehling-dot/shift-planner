@@ -200,7 +200,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 .dialog h2 { margin: 0; font-size: 1.1rem; }
 .dialog-note { margin: -.3rem 0 0; font-size: .85rem; color: var(--muted); }
 .field { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
-.field input, .field select { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; color: var(--ink); background: var(--surface); font-size: .95rem; }
+.field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .6rem; color: var(--ink); background: var(--surface); font-size: .95rem; }
 .dialog-error { color: var(--danger); font-size: .85rem; margin: 0; min-height: 1em; }
 .dialog-error:empty { display: none; }
 .dialog-actions { display: flex; gap: .5rem; align-items: center; margin-top: .3rem; }
@@ -453,9 +453,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 .task-check:hover { border-color: var(--c); }
 .task.done .task-check { background: var(--c); border-color: var(--c); }
 .task-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .25rem; }
-.task-title { font-size: .9rem; cursor: text; overflow-wrap: anywhere; }
+.task-title { font-size: .9rem; cursor: pointer; overflow-wrap: anywhere; text-align: left; border: 0; background: none; padding: 0; color: inherit; font: inherit; font-size: .9rem; }
+.task-title:hover { color: var(--accent); }
 .task.done .task-title { text-decoration: line-through; color: var(--muted); }
-.task-title-input { font-size: .9rem; border: 1px solid var(--accent); border-radius: 6px; padding: .15rem .3rem; }
 .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; font-size: .72rem; }
 .task-pill { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: .05rem .45rem; cursor: pointer; font-size: .72rem; color: var(--muted); display: inline-flex; align-items: center; gap: .25rem; }
 .task-pill:hover { border-color: #d9d5cc; color: var(--ink); }
@@ -488,8 +488,6 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 button.task-due { border: 0; background: none; padding: 0; cursor: pointer; font-size: .72rem; }
 button.task-due:hover { text-decoration: underline; }
 button.task-due.none { color: #a3aaa4; }
-.task-due-edit { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-top: .15rem; }
-.task-due-edit input { border: 1px solid var(--line); border-radius: 6px; padding: .15rem .3rem; font-size: .78rem; }
 .task-place {
   flex: none; border: 1px solid var(--line); background: #fff; border-radius: 7px; width: 28px; height: 26px;
   cursor: pointer; font-size: .85rem; padding: 0;
@@ -947,3 +945,14 @@ html { -webkit-tap-highlight-color: transparent; }
 /* Home office marker */
 .tag.home { background: #f3e9d8; color: #7a5a2b; }
 .cal-home { font-size: .7rem; line-height: 1; }
+
+/* Task dialog */
+.task-add-row { display: flex; gap: .35rem; }
+.task-add-row .task-add { flex: 1; min-width: 0; }
+.task-add-more { padding: 0 .7rem; font-size: 1rem; }
+.task-dialog { width: min(440px, calc(100vw - 2rem)); }
+.field textarea { font: inherit; font-size: .95rem; resize: vertical; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.chip-row { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: -.3rem; }
+.check-row { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+.check-row[hidden] { display: none; }
