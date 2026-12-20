@@ -5,7 +5,7 @@ import { renderRoster } from './roster.js';
 import { renderSetup } from './setup.js';
 import { renderStats } from './stats.js';
 import { taskPanel } from './tasks.js';
-import { PHONE_MQ, isPhone } from './phone.js';
+import { PHONE_MQ, LANDSCAPE_MQ, isPhone, isLandscape } from './phone.js';
 import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect } from './sync.js';
 import './gcal.js'; // Google Calendar copy runs after each sync
@@ -36,6 +36,7 @@ const current = () => {
 function render() {
   const name = current();
   document.body.classList.toggle('phone', isPhone());
+  document.body.classList.toggle('landscape', isLandscape());
   const navName = { roster: 'month', setup: 'settings' }[name] || name;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navName));
   views[name](root);
@@ -51,6 +52,7 @@ window.addEventListener('hashchange', () => {
   render();
 });
 PHONE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
+LANDSCAPE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
 // Header button when Google sync needs a tap (sign-in expired or an error).
 const syncBtn = document.querySelector('.sync-btn');
 const showSync = () => { const st = syncStatus(); syncBtn.hidden = !(st.connected && (st.state === 'paused' || st.state === 'error')); };

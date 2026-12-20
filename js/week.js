@@ -10,7 +10,7 @@ import { h } from './ui.js';
 import { openSettingsTab } from './setup.js';
 import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
-import { isPhone } from './phone.js';
+import { isPhone, isLandscape } from './phone.js';
 import { reminderPicker, remLabel } from './reminders.js';
 
 // Both come from Settings → Week view and are refreshed on every render.
@@ -21,7 +21,8 @@ const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, act
   dayStart: today(), stampOpen: false, remFor: null };
 // 'week' = the 7-day grid; 'day' = 1 or 3 days (the phone's Day tab).
 let mode = 'week';
-const dayCount = () => (Number(getState().settings.dayCount) === 1 ? 1 : 3);
+// 5 days only fit on a phone turned sideways; elsewhere that setting shows 3.
+const dayCount = () => { const n = Number(getState().settings.dayCount); return n === 1 ? 1 : n === 5 && isLandscape() ? 5 : 3; };
 // The days on screen.
 const visibleDays = () => mode === 'day'
   ? Array.from({ length: dayCount() }, (_, i) => addDays(view.dayStart, i))
@@ -1038,6 +1039,7 @@ function renderWeek(root) {
   const s = getState();
   const prevPx = PX_PER_HOUR;
   PX_PER_HOUR = DENSITY[s.settings.density] || DENSITY.normal;
+  if (isLandscape()) PX_PER_HOUR = Math.min(PX_PER_HOUR, 36); // sideways phone: more hours on screen
   SNAP = [5, 15, 30].includes(Number(s.settings.snap)) ? Number(s.settings.snap) : 15;
   if (prevPx !== PX_PER_HOUR) view.scrolled = false; // re-centre after a density change
   if (view.tool && view.tool !== 'erase' && !s.blockTypes.some((t) => t.id === view.tool)) view.tool = null;
@@ -1050,6 +1052,7 @@ function renderWeek(root) {
   const ws = view.weekStart;
   const days = visibleDays();
   const phone = isPhone();
+  const land = isLandscape();
   const now = iso(today());
 
   range = { start: 0, end: 1440 };
@@ -1093,7 +1096,30 @@ function renderWeek(root) {
     h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))),
     phone ? null : stamp.cats);
-  const toolbar = mode === 'day' ? dayToolbar : h('div', { class: 'toolbar' },
+  // Phone turned sideways: one short row. Adding events opens from ✎; the rest sits in the ⋯ menu.
+  const landToolbar = () => h('div', { class: 'toolbar land-toolbar' },
+    h('button', { class: 'btn', title: 'Earlier', onclick: () => step(-1) }, '‹'),
+    h('h2', { class: 'toolbar-title' }, mode === 'day' ? dayTitle : fmtWeekRange(ws)),
+    h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
+    h('button', { class: 'btn', onclick: goToday }, 'Today'),
+    h('span', { class: 'spacer' }),
+    mode === 'day' ? h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
+      [1, 3, 5].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))) : null,
+    h('button', {
+      class: `btn ${view.stampOpen || view.tool ? 'primary' : ''}`, title: 'Add events: pick a category, then tap the week',
+      onclick: () => { const open = view.stampOpen || view.tool; view.stampOpen = !open; if (open) { view.tool = null; view.activityId = null; } renderWeek(root); },
+    }, view.stampOpen || view.tool ? '✕' : '✎ Add'),
+    hoursToggle(s, () => { view.scrolled = false; }),
+    h('div', { class: 'view-menu-wrap' },
+      h('button', { class: `btn ${view.viewMenu ? 'open' : ''}`, title: 'More', 'aria-label': 'More', onclick: () => { view.viewMenu = !view.viewMenu; renderWeek(root); } }, '⋯'),
+      view.viewMenu ? h('div', { class: 'view-menu' },
+        mode === 'week' ? switchRow('Plan', 'Goals, free time and tasks', !!s.settings.showPlan,
+          () => update((st) => { st.settings.showPlan = !st.settings.showPlan; if (st.settings.showPlan) st.settings.showTasks = false; })) : null,
+        mode === 'week' ? switchRow('Tasks', `${s.tasks.filter((t) => !t.done).length} open`, !!s.settings.showTasks,
+          () => update((st) => { st.settings.showTasks = !st.settings.showTasks; if (st.settings.showTasks) st.settings.showPlan = false; })) : null,
+        switchRow('Free time labels', 'Hours free in each gap', s.settings.showFree !== false, () => update((st) => (st.settings.showFree = st.settings.showFree === false)))
+      ) : null));
+  const toolbar = land ? landToolbar() : mode === 'day' ? dayToolbar : h('div', { class: 'toolbar' },
     h('button', { class: 'btn', onclick: () => step(-1) }, '‹'),
     h('button', { class: 'btn', onclick: goToday }, 'Today'),
     h('button', { class: 'btn', onclick: () => step(1) }, '›'),
@@ -1169,7 +1195,7 @@ function renderWeek(root) {
   );
 
   const scroller = h('div', { class: 'week-scroll' },
-    h('div', { class: 'week-grid', style: mode === 'day' ? { gridTemplateColumns: `${phone ? 40 : 52}px repeat(${days.length}, minmax(0, 1fr))` } : {} },
+    h('div', { class: 'week-grid', style: mode === 'day' || land ? { gridTemplateColumns: `${phone || land ? 40 : 52}px repeat(${days.length}, minmax(0, 1fr))` } : {} },
       h('div', { class: 'corner' }, h('div', { class: 'muted small' }, `${fmtDur(weekFree)}`), h('div', { class: 'muted small' }, 'free')),
       cols.map((c) => c.header),
       h('div', { class: 'ad-label muted small' }, 'All day'),
@@ -1261,7 +1287,7 @@ function renderWeek(root) {
       ? taskPanel({ onDragStart: startTaskDrag, onPlace: placeTask, onClose: () => update((st) => (st.settings.showTasks = false)) })
       : null;
   // Phone: categories open from a round + button instead of sitting in the toolbar.
-  const stampOpen = phone && mode === 'day' && (view.stampOpen || view.tool);
+  const stampOpen = ((phone && mode === 'day') || land) && (view.stampOpen || view.tool);
   const fab = phone && mode === 'day'
     ? h('button', { class: `fab ${stampOpen ? 'open' : ''}`, 'aria-label': stampOpen ? 'Stop adding' : 'Add an event',
       onclick: () => { if (stampOpen) { view.stampOpen = false; view.tool = null; view.activityId = null; } else { view.stampOpen = true; selectBlock(null); return; } renderWeek(root); } }, stampOpen ? '✕' : '+')
