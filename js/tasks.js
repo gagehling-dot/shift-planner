@@ -3,6 +3,7 @@
 import { getState, update, uid, blockType } from './store.js';
 import { fmtDur, parse, iso, today, addDays, toMin, fromMin } from './dates.js';
 import { h } from './ui.js';
+import { reminderPicker } from './reminders.js';
 
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const panel = { showDone: false };
@@ -100,13 +101,22 @@ export function taskDialog(task, { onPlace, title: preset = '' } = {}) {
   date.addEventListener('change', syncPlace);
   syncPlace();
 
+  // Reminders need a date and a time to count from.
+  let rem = Array.isArray(t.reminders) ? [...t.reminders] : null;
+  const remBox = h('div', {});
+  const drawRem = () => remBox.replaceChildren(reminderPicker(rem, (list) => { rem = list; drawRem(); },
+    { disabledReason: date.value && time.value ? '' : 'Set a date and time to add reminders.' }));
+  date.addEventListener('change', drawRem);
+  time.addEventListener('change', drawRem);
+  drawRem();
+
   const dlg = h('dialog', { class: 'dialog task-dialog' });
   const close = () => { dlg.close(); dlg.remove(); };
   const save = (e) => {
     e.preventDefault();
     const title = name.value.trim();
     if (!title) return name.focus();
-    const vals = { title, due: date.value, time: date.value ? time.value : '', minutes: Number(len.value), typeId: cat.value, notes: notes.value.trim() };
+    const vals = { title, due: date.value, time: date.value ? time.value : '', minutes: Number(len.value), typeId: cat.value, notes: notes.value.trim(), ...(rem ? { reminders: rem } : {}) };
     const id = isNew ? uid() : t.id;
     update((st) => {
       if (isNew) st.tasks.unshift({ id, done: false, ...vals });
@@ -131,6 +141,7 @@ export function taskDialog(task, { onPlace, title: preset = '' } = {}) {
       h('button', { type: 'button', class: 'chip-btn', onclick: () => { date.value = ''; time.value = ''; syncPlace(); } }, 'No date')),
     h('div', { class: 'field-row' }, field('Takes', len), field('Category', cat)),
     field('Notes', notes),
+    h('div', { class: 'field' }, h('span', {}, '🔔 Reminders'), remBox),
     planned ? h('p', { class: 'dialog-note' }, `📅 On the calendar ${parse(planned.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${planned.start}; it moves with the date and time.`) : placeRow,
     h('div', { class: 'dialog-actions' },
       isNew ? null : h('button', { type: 'button', class: 'btn danger', onclick: () => { removeTask(t); close(); } }, 'Delete'),

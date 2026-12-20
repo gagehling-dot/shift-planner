@@ -967,3 +967,15 @@ html { -webkit-tap-highlight-color: transparent; }
 .ics-main { flex: 1; min-width: 0; }
 .ics-title { font-size: .9rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ics-cat { border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; max-width: 34%; background: var(--surface); }
+
+/* Reminders */
+.rem-picker { display: flex; flex-direction: column; gap: .3rem; min-width: 0; flex: 1; }
+.rem-chips { display: flex; flex-wrap: wrap; gap: .25rem; }
+.rem-chips .tb-chip { --c: var(--accent); }
+.rem-chips .tb-chip:disabled { opacity: .45; cursor: default; }
+.rem-custom { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
+.rem-custom[hidden], .rem-custom [hidden] { display: none; }
+.rem-custom input, .rem-custom select { border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; background: var(--surface); color: var(--ink); }
+.rem-custom input[type=number] { width: 4.2rem; }
+.rem-warn { color: #92400e; }
+.tb-rem { align-items: flex-start; }

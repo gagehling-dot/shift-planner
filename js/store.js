@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 7,
+    version: 8,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -75,12 +75,13 @@ function defaults() {
     // Work is kept in one blue-grey family; these categories bring the colour.
     // Each category has quick activities with a standard length (minutes).
     blockTypes: defaultBlockTypes(),
-    // { id, date: 'YYYY-MM-DD', typeId, start: 'HH:MM', end: 'HH:MM', locationId }
+    // { id, date: 'YYYY-MM-DD', typeId, start: 'HH:MM', end: 'HH:MM', locationId, reminders? }
+    // reminders (shifts, events, tasks): [{ min: minutes before } | { at: 'HH:MM' that day }]; see reminders.js
     // end <= start means the shift runs past midnight into the next day.
     shifts: [],
     // { id, date, typeId, title, start, end, repeat?: { every: 'day'|'week'|'2weeks'|'month', until: '' }, skip?: ['YYYY-MM-DD'] }
     // A block with `repeat` is a series: it shows on every matching date from `date` on, except `skip`.
-    // Optional: place, info, taskId, icsUid (UID from an imported calendar file, to skip it next time).
+    // Optional: place, info, taskId, reminders, icsUid (UID from an imported calendar file, to skip it next time).
     blocks: [],
     // All-day / multi-day events: { id, title, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', typeId: '' | category id }
     allDay: [],
@@ -90,7 +91,7 @@ function defaults() {
     daysOff: [],
     // 'YYYY-MM-DD' home office days: just a marker; shifts and hours stay as they are.
     homeOffice: [],
-    // { id, title, due: 'YYYY-MM-DD' | '', time: 'HH:MM' | '', minutes, typeId, notes?, done, demo }
+    // { id, title, due: 'YYYY-MM-DD' | '', time: 'HH:MM' | '', minutes, typeId, notes?, reminders?, done, demo }
     // Local for now; Google Tasks will feed this list once connected.
     tasks: exampleTasks(),
   };
@@ -156,6 +157,7 @@ function migrate(s) {
     if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
     s.version = 7;
   }
+  if (s.version < 8) s.version = 8; // v8: optional reminders on shifts, events and tasks (nothing to convert)
   if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
   if (!Array.isArray(s.tasks)) s.tasks = [];
   if (!Array.isArray(s.allDay)) s.allDay = [];

@@ -1,5 +1,5 @@
 // Google Calendar link (two way).
-// Shifts, events, all-day events and Urlaub days from 4 weeks ago to 6 months ahead are mirrored
+// Shifts, events, all-day events, Urlaub and home office days from 4 weeks ago to 6 months ahead are mirrored
 // into a calendar called "Shift Planner" that this app creates. Your other calendars are never
 // touched — the permission used only covers calendars this app made.
 //
@@ -10,10 +10,14 @@
 //
 // Each planner item gets a fixed Google event id (derived from its own id), so running the copy
 // twice — or from two devices at once — updates the same events instead of duplicating them.
+//
+// Reminders become Google Calendar alerts on the item's event, so the phone notifies even when the
+// app is closed. A task with reminders that isn't on the calendar gets a small "☑" event for them.
 import { getState, update, uid, shiftType, blockType, locationName } from './store.js';
 import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
-import { addDays, iso, parse, today, toMin } from './dates.js';
+import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
+import { googleReminders } from './reminders.js';
 
 const BASE = 'https://www.googleapis.com/calendar/v3';
 const TZ = 'Europe/Berlin';
@@ -58,6 +62,8 @@ function nearestColor(hex) {
 }
 const timed = (date, hm) => ({ dateTime: `${date}T${hm}:00`, timeZone: TZ });
 const nextDay = (d) => iso(addDays(parse(d), 1));
+// Alerts for an item (only added once it has ever had reminders, so other events stay as they are).
+const alerts = (list, start) => { const r = googleReminders(list, toMin(start)); return r ? { reminders: r } : {}; };
 const blockLabel = (b) => {
   const t = blockType(b.typeId);
   return b.note || t.activities?.find((a) => a.id === b.activityId)?.name || b.title || t.name;
@@ -83,16 +89,20 @@ function desiredEvents(s) {
         description: x.auto ? 'Normal working day (added automatically by Shift Planner)' : '',
         start: timed(ds, x.start), end: timed(overnight ? nextDay(ds) : ds, x.end),
         colorId: '8',
+        ...alerts(x.reminders, x.start),
       });
     }
     for (const b of blocksOn(s, ds)) {
       const overnight = toMin(b.end) <= toMin(b.start);
+      // A planned task's event takes the task's reminders unless it has its own.
+      const rem = b.reminders ?? (b.taskId ? s.tasks.find((t) => t.id === b.taskId)?.reminders : undefined);
       out.set(`b:${b.id}`, {
         summary: blockLabel(b),
         location: b.place || '',
         description: b.info || '',
         start: timed(ds, b.start), end: timed(overnight ? nextDay(ds) : ds, overnight ? '00:00' : b.end),
         colorId: nearestColor(blockType(b.typeId).color),
+        ...alerts(rem, b.start),
       });
     }
     if (isVacation(s, ds)) {
@@ -101,6 +111,19 @@ function desiredEvents(s) {
     if (isHomeOffice(s, ds)) {
       out.set(`h:${ds}`, { summary: '🏠 Home office', start: { date: ds }, end: { date: nextDay(ds) }, transparency: 'transparent', colorId: '5' });
     }
+  }
+  // Tasks with reminders that aren't on the calendar: a small event just to carry the alerts.
+  // (One way only: changing it in Google does nothing here.)
+  for (const t of s.tasks) {
+    if (t.done || t.demo || !t.due || !t.time || !t.reminders?.length || t.due < first || t.due > last) continue;
+    if (s.blocks.some((b) => b.taskId === t.id)) continue;
+    const end = Math.min(toMin(t.time) + Math.max(Number(t.minutes) || 15, 15), 1439);
+    out.set(`t:${t.id}`, {
+      summary: `☑ ${t.title}`, description: 'Task reminder from Shift Planner',
+      start: timed(t.due, t.time), end: timed(t.due, fromMin(end)), transparency: 'transparent',
+      colorId: nearestColor(blockType(t.typeId).color),
+      ...alerts(t.reminders, t.time),
+    });
   }
   for (const e of s.allDay) {
     if (e.end < first || e.start > last) continue;
@@ -145,7 +168,10 @@ function edge(x) {
 }
 const edgeKey = (e) => (e.hm ? `${e.date} ${e.hm}` : e.date);
 // What counts as "the same event" on both sides: name, place, notes and times (not colour).
-const norm = (ev) => hash(JSON.stringify([(ev.summary || '').trim(), (ev.location || '').trim(), (ev.description || '').trim(), edgeKey(edge(ev.start)), edgeKey(edge(ev.end))]));
+// Alert times only count when there are some, so events fingerprinted before reminders existed still match.
+const alertKey = (ev) => (ev.reminders?.useDefault === false && ev.reminders.overrides?.length
+  ? [ev.reminders.overrides.map((o) => o.minutes).sort((a, b) => a - b).join(',')] : []);
+const norm = (ev) => hash(JSON.stringify([(ev.summary || '').trim(), (ev.location || '').trim(), (ev.description || '').trim(), edgeKey(edge(ev.start)), edgeKey(edge(ev.end)), ...alertKey(ev)]));
 
 async function remoteEvents(calId) {
   const days = windowDays();
@@ -154,7 +180,7 @@ async function remoteEvents(calId) {
   const found = new Map();
   let page = '';
   do {
-    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,status,summary,location,description,start,end,colorId,recurrence,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
+    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,status,summary,location,description,start,end,colorId,recurrence,reminders,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
     if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
     const j = await r.json();
     for (const it of j.items || []) if (it.status !== 'cancelled') found.set(it.id, it);
@@ -168,6 +194,16 @@ const lc = (t) => (t || '').trim().toLowerCase();
 const isUrlaub = (title) => /urlaub|vacation|🌴/i.test(title || '');
 const isHomeTitle = (title) => /home ?office|homeoffice|🏠/i.test(title || '');
 const dayBefore = (d) => iso(addDays(parse(d), -1));
+// Reminders set in Google, or null if the event uses the calendar's defaults.
+const remindersFrom = (g) => (g.reminders?.useDefault === false ? (g.reminders.overrides || []).map((o) => ({ min: o.minutes })) : null);
+// Takes Google's reminders onto an item when they differ from what it has (keeps "7:30 that day" if it still matches).
+// current: what the event was sent with (a planned task's event uses the task's reminders).
+function takeReminders(item, g, current = item.reminders) {
+  const theirs = remindersFrom(g);
+  if (!theirs) return;
+  const mine = googleReminders(current || [], toMin(item.start)).overrides.map((o) => o.minutes).join(',');
+  if (mine !== theirs.map((r) => r.min).sort((a, b) => a - b).join(',')) item.reminders = theirs;
+}
 
 function matchLocation(st, text) {
   const t = lc(text);
@@ -241,7 +277,8 @@ function importNew(st, g) {
   const type = matchShiftType(st, title);
   if (type) {
     const t = times(g, true);
-    st.shifts.push({ id: uid(), date: t.date, typeId: type.id, start: t.start, end: t.end, locationId: matchLocation(st, g.location) ?? type.locationId ?? '' });
+    const rem = remindersFrom(g);
+    st.shifts.push({ id: uid(), date: t.date, typeId: type.id, start: t.start, end: t.end, locationId: matchLocation(st, g.location) ?? type.locationId ?? '', ...(rem ? { reminders: rem } : {}) });
     return;
   }
   const t = times(g);
@@ -250,6 +287,7 @@ function importNew(st, g) {
   st.blocks.push({
     id: uid(), date: t.date, typeId, activityId: activity?.id || '', title: activity?.name || '', note: activity ? '' : title,
     start: t.start, end: t.end, place: g.location || '', info: g.description || '', ...(repeat ? { repeat } : {}),
+    ...(remindersFrom(g) ? { reminders: remindersFrom(g) } : {}),
   });
 }
 
@@ -274,6 +312,7 @@ function applyDelete(st, key) {
     case 'a': st.allDay = st.allDay.filter((x) => x.id !== id); break;
     case 'v': st.vacation = st.vacation.filter((d) => d !== id); break;
     case 'h': st.homeOffice = st.homeOffice.filter((d) => d !== id); break;
+    // 't' (task reminder event): deleting it in Google changes nothing here
   }
 }
 
@@ -283,6 +322,7 @@ function applyChange(st, key, g) {
   const kind = kindOf(key);
   const allDayNow = !!g.start?.date;
   const title = (g.summary || '').trim();
+  if (kind === 't') return; // task reminder events only go one way
   if (kind === 's' && !allDayNow) {
     const t = times(g, true);
     const type = matchShiftType(st, title);
@@ -292,12 +332,15 @@ function applyChange(st, key, g) {
       const auto = st.shiftTypes.find((x) => x.auto);
       const ty = type || auto;
       if (t.date !== date && !st.daysOff.includes(date)) st.daysOff.push(date);
-      st.shifts.push({ id: uid(), date: t.date, typeId: ty?.id || '', start: t.start, end: t.end, locationId: loc ?? ty?.locationId ?? '' });
+      const made = { id: uid(), date: t.date, typeId: ty?.id || '', start: t.start, end: t.end, locationId: loc ?? ty?.locationId ?? '' };
+      takeReminders(made, g);
+      st.shifts.push(made);
       return;
     }
     const x = st.shifts.find((y) => y.id === id);
     if (!x) return;
     Object.assign(x, { date: t.date, start: t.start, end: t.end }, type ? { typeId: type.id } : {}, loc !== null ? { locationId: loc } : {});
+    takeReminders(x, g);
     return;
   }
   if (kind === 'b' && !allDayNow) {
@@ -316,6 +359,7 @@ function applyChange(st, key, g) {
     const label = b.note || blockType(b.typeId).activities?.find((a) => a.id === b.activityId)?.name || b.title || blockType(b.typeId).name;
     Object.assign(b, { date: t.date, start: t.start, end: t.end, place: g.location || '', info: g.description || '' });
     if (title !== label) b.note = title;
+    takeReminders(b, g, b.reminders ?? (b.taskId ? st.tasks.find((x) => x.id === b.taskId)?.reminders : undefined));
     return;
   }
   if (kind === 'a' && allDayNow && !isUrlaub(title) && !isHomeTitle(title)) {
@@ -357,7 +401,7 @@ function pullChanges(remote, synced) {
     if (norm(g) !== last) ops.push((st) => applyChange(st, m.key, g)); // edited in Google (wins over an edit here)
   }
   for (const [id, g] of remote) {
-    if (id.startsWith('sp') && hexToKey(id).match(/^[sbavh]:/)) {
+    if (id.startsWith('sp') && hexToKey(id).match(/^[sbavht]:/)) {
       if (edge(g.start).date < first) keep.add(id); // started before the window: leave alone
       continue;
     }

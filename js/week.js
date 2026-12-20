@@ -11,13 +11,14 @@ import { openSettingsTab } from './setup.js';
 import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
 import { isPhone } from './phone.js';
+import { reminderPicker, remLabel } from './reminders.js';
 
 // Both come from Settings → Week view and are refreshed on every render.
 export const DENSITY = { compact: 32, normal: 44, roomy: 60 }; // pixels per hour
 let PX_PER_HOUR = 44;
 let SNAP = 15; // minutes
 const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, activityId: null, selectedId: null, selectedShiftId: null, addShiftDate: null, viewMenu: false, scrollToMin: null, selectedAllDay: null, focusAllDay: false, focusName: false, moreFor: null,
-  dayStart: today(), stampOpen: false };
+  dayStart: today(), stampOpen: false, remFor: null };
 // 'week' = the 7-day grid; 'day' = 1 or 3 days (the phone's Day tab).
 let mode = 'week';
 const dayCount = () => (Number(getState().settings.dayCount) === 1 ? 1 : 3);
@@ -739,7 +740,8 @@ function segmentEl(seg) {
       title: `${t.name} ${x.start}–${x.end}${loc ? ' · ' + loc : ''}`,
     },
       seg.continued ? null : h('div', { class: 'resize-top', title: 'Drag to change the start' }),
-      h('span', { class: 'seg-title' }, seg.continued ? `↳ ${t.name}` : t.name, x.auto ? h('span', { class: 'auto-mark', title: 'Added automatically' }, ' · auto') : null),
+      h('span', { class: 'seg-title' }, seg.continued ? `↳ ${t.name}` : t.name, x.auto ? h('span', { class: 'auto-mark', title: 'Added automatically' }, ' · auto') : null,
+        x.reminders?.length && !seg.continued ? h('span', { class: 'rep-mark', title: remTitle(x) }, ' 🔔') : null),
       h('span', { class: 'seg-meta' }, `${x.start}–${x.end}`),
       loc ? h('span', { class: 'seg-meta' }, `📍 ${loc}`) : null,
       seg.continued || seg.continues ? null : h('div', { class: 'resize', title: 'Drag to change the end' })
@@ -771,6 +773,7 @@ function segmentEl(seg) {
     h('div', { class: 'resize-top', title: 'Drag to change the start' }),
     h('span', { class: 'seg-title' }, task ? (task.done ? '✓ ' : '☐ ') : '', blockLabel(b),
       isRepeating(b) ? h('span', { class: 'rep-mark', title: 'Repeats' }, ' ↻') : null,
+      b.reminders?.length ? h('span', { class: 'rep-mark', title: remTitle(b) }, ' 🔔') : null,
       b.info ? h('span', { class: 'rep-mark', title: b.info }, ' 📝') : null),
     h('span', { class: 'seg-meta' }, `${b.start}–${b.end}`),
     b.place ? h('span', { class: 'seg-meta seg-place' }, `📍 ${placeLabel(b.place)}`) : null,
@@ -778,6 +781,8 @@ function segmentEl(seg) {
     h('div', { class: 'resize', title: 'Drag to change the end' })
   );
 }
+
+const remTitle = (x) => `Reminders: ${x.reminders.map(remLabel).join(', ')}`;
 
 // Hover text for an event: name, time, and location / notes when there are any.
 const blockTitle = (b, t) => [`${t.name}: ${blockLabel(b)} ${b.start}–${b.end}`, b.place && `📍 ${placeLabel(b.place)}`, b.info].filter(Boolean).join('\n');
@@ -867,6 +872,11 @@ function blockToolbar(b, dayIndex) {
           }, b.info || ''))]
       : h('div', { class: 'tb-row' },
         h('button', { class: 'link-btn tb-more', onclick: () => { view.moreFor = seriesIdOf(b.id); view.focusPlace = true; renderWeek(rootEl); } }, '+ Location & notes')),
+    // Reminders: also behind a small link until used.
+    b.reminders?.length || view.remFor === seriesIdOf(b.id)
+      ? h('div', { class: 'tb-row tb-rem' }, h('span', { class: 'tb-label' }, '🔔'),
+        reminderPicker(b.reminders, (list) => editBlock(b.id, (x) => (x.reminders = list))))
+      : h('div', { class: 'tb-row' }, h('button', { class: 'link-btn tb-more', onclick: () => { view.remFor = seriesIdOf(b.id); renderWeek(rootEl); } }, '+ 🔔 Reminder')),
     linkedTask ? h('div', { class: 'tb-row tb-task' },
       h('span', { class: 'tb-label' }, 'Task'),
       h('span', { class: 'tb-task-title' }, linkedTask.title),
@@ -938,6 +948,10 @@ function shiftToolbar(x, dayIndex) {
         onclick: () => editShift(x, (y) => (y.locationId = l.id)),
       }, l.name))),
     h('div', { class: 'tb-row' }, timeButtons('Start', st, nudgeStart), timeButtons('End', en, nudgeEnd)),
+    x.reminders?.length || view.remFor === `s:${x.auto ? `auto-${x.date}` : x.id}`
+      ? h('div', { class: 'tb-row tb-rem' }, h('span', { class: 'tb-label' }, '🔔'),
+        reminderPicker(x.reminders, (list) => { view.remFor = null; editShift(x, (y) => (y.reminders = list)); }))
+      : h('div', { class: 'tb-row' }, h('button', { class: 'link-btn tb-more', onclick: () => { view.remFor = `s:${x.auto ? `auto-${x.date}` : x.id}`; renderWeek(rootEl); } }, '+ 🔔 Reminder')),
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'spacer' }),
       x.auto ? h('button', { class: 'tb-btn wide', title: 'Take this day as vacation', onclick: () => { view.selectedShiftId = null; update((st) => { if (!st.vacation.includes(x.date)) st.vacation.push(x.date); }); } }, '🌴 Urlaub') : null,
