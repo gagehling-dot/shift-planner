@@ -680,7 +680,7 @@ button.task-due.none { color: #a3aaa4; }
 .tb-more:hover { color: var(--ink); text-decoration: underline; }
 textarea.tb-info { resize: vertical; min-height: 2.4rem; font: inherit; font-size: .8rem; line-height: 1.3; }
 .seg-place { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tb-time-row { flex-wrap: nowrap; justify-content: space-between; align-items: center; }
+.tb-time-row { flex-wrap: wrap; justify-content: space-between; align-items: center; row-gap: .35rem; }
 .tb-times { display: flex; flex-direction: column; gap: .3rem; }
 .tb-time-row { gap: .2rem; }
 .tb-time-row .tb-time { gap: .15rem; }
@@ -953,6 +953,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .task-dialog { width: min(440px, calc(100vw - 2rem)); }
 .field textarea { font: inherit; font-size: .95rem; resize: vertical; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.field-row .field { min-width: 0; }
+.field-row .field input, .field-row .field select { width: 100%; min-width: 0; }
 .chip-row { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: -.3rem; }
 .check-row { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
 .check-row[hidden] { display: none; }
@@ -968,17 +970,20 @@ html { -webkit-tap-highlight-color: transparent; }
 .ics-title { font-size: .9rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ics-cat { border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; max-width: 34%; background: var(--surface); }
 
-/* Reminders */
-.rem-picker { display: flex; flex-direction: column; gap: .3rem; min-width: 0; flex: 1; }
-.rem-chips { display: flex; flex-wrap: wrap; gap: .25rem; }
-.rem-chips .tb-chip { --c: var(--accent); }
-.rem-chips .tb-chip:disabled { opacity: .45; cursor: default; }
-.rem-custom { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; }
-.rem-custom[hidden], .rem-custom [hidden] { display: none; }
-.rem-custom input, .rem-custom select { border: 1px solid var(--line); border-radius: 6px; padding: .2rem .3rem; font-size: .8rem; background: var(--surface); color: var(--ink); }
+/* Reminders: a bell button, and a small window to pick them */
+.rem-btn { display: inline-flex; align-items: center; gap: .2rem; }
+.rem-btn.on { background: color-mix(in srgb, var(--accent) 14%, white); border-color: var(--accent); }
+.rem-count { font-size: .7rem; font-weight: 700; color: var(--accent); }
+.rem-dialog { width: min(340px, calc(100vw - 2rem)); }
+.rem-body { display: flex; flex-direction: column; gap: .15rem; }
+.rem-opt { display: flex; align-items: center; gap: .6rem; padding: .45rem .2rem; font-size: .95rem; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
+.rem-opt input { width: 1.1rem; height: 1.1rem; accent-color: var(--accent); }
+.rem-custom { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; padding-top: .5rem; }
+.rem-custom [hidden] { display: none; }
+.rem-custom input, .rem-custom select { border: 1px solid var(--line); border-radius: 6px; padding: .3rem .4rem; font-size: .85rem; background: var(--surface); color: var(--ink); }
 .rem-custom input[type=number] { width: 4.2rem; }
-.rem-warn { color: #92400e; }
-.tb-rem { align-items: flex-start; }
+.rem-warn { color: #92400e; margin: .3rem 0 0; }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 
 /* ---------- phone turned sideways ---------- */
 /* The header becomes a slim rail on the left; every hour of height goes to the week. */
@@ -1029,3 +1034,4 @@ body.landscape .task-panel {
 }
 body.landscape .cal-cell { min-height: 58px; }
 body.landscape .view-menu { right: 0; left: auto; }
+.block-toolbar .rem-btn { height: 28px; padding: 0 .45rem; }

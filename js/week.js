@@ -11,14 +11,14 @@ import { openSettingsTab } from './setup.js';
 import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
 import { isPhone, isLandscape } from './phone.js';
-import { reminderPicker, remLabel } from './reminders.js';
+import { reminderButton, remLabel } from './reminders.js';
 
 // Both come from Settings → Week view and are refreshed on every render.
 export const DENSITY = { compact: 32, normal: 44, roomy: 60 }; // pixels per hour
 let PX_PER_HOUR = 44;
 let SNAP = 15; // minutes
 const view = { weekStart: startOfWeek(today()), scrolled: false, tool: null, activityId: null, selectedId: null, selectedShiftId: null, addShiftDate: null, viewMenu: false, scrollToMin: null, selectedAllDay: null, focusAllDay: false, focusName: false, moreFor: null,
-  dayStart: today(), stampOpen: false, remFor: null };
+  dayStart: today(), stampOpen: false };
 // 'week' = the 7-day grid; 'day' = 1 or 3 days (the phone's Day tab).
 let mode = 'week';
 // 5 days only fit on a phone turned sideways; elsewhere that setting shows 3.
@@ -854,7 +854,8 @@ function blockToolbar(b, dayIndex) {
         class: `tb-chip ${a.id === b.activityId ? 'active' : ''}`,
         onclick: () => editBlock(b.id, (x) => Object.assign(x, { activityId: a.id, title: a.name })),
       }, a.name))) : null,
-    h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, 'Name'), name),
+    h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, 'Name'), name,
+      reminderButton(b.reminders, (list) => editBlock(b.id, (x) => (x.reminders = list)))),
     // Location and notes: hidden behind one small link until used.
     b.place || b.info || view.moreFor === seriesIdOf(b.id)
       ? [h('div', { class: 'tb-row' }, h('span', { class: 'tb-label' }, '📍'),
@@ -873,11 +874,6 @@ function blockToolbar(b, dayIndex) {
           }, b.info || ''))]
       : h('div', { class: 'tb-row' },
         h('button', { class: 'link-btn tb-more', onclick: () => { view.moreFor = seriesIdOf(b.id); view.focusPlace = true; renderWeek(rootEl); } }, '+ Location & notes')),
-    // Reminders: also behind a small link until used.
-    b.reminders?.length || view.remFor === seriesIdOf(b.id)
-      ? h('div', { class: 'tb-row tb-rem' }, h('span', { class: 'tb-label' }, '🔔'),
-        reminderPicker(b.reminders, (list) => editBlock(b.id, (x) => (x.reminders = list))))
-      : h('div', { class: 'tb-row' }, h('button', { class: 'link-btn tb-more', onclick: () => { view.remFor = seriesIdOf(b.id); renderWeek(rootEl); } }, '+ 🔔 Reminder')),
     linkedTask ? h('div', { class: 'tb-row tb-task' },
       h('span', { class: 'tb-label' }, 'Task'),
       h('span', { class: 'tb-task-title' }, linkedTask.title),
@@ -948,11 +944,8 @@ function shiftToolbar(x, dayIndex) {
         class: `tb-chip shift-chip-btn ${(x.locationId || '') === l.id ? 'active' : ''}`, style: { '--c': l.color || '#9aa5b5' },
         onclick: () => editShift(x, (y) => (y.locationId = l.id)),
       }, l.name))),
-    h('div', { class: 'tb-row' }, timeButtons('Start', st, nudgeStart), timeButtons('End', en, nudgeEnd)),
-    x.reminders?.length || view.remFor === `s:${x.auto ? `auto-${x.date}` : x.id}`
-      ? h('div', { class: 'tb-row tb-rem' }, h('span', { class: 'tb-label' }, '🔔'),
-        reminderPicker(x.reminders, (list) => { view.remFor = null; editShift(x, (y) => (y.reminders = list)); }))
-      : h('div', { class: 'tb-row' }, h('button', { class: 'link-btn tb-more', onclick: () => { view.remFor = `s:${x.auto ? `auto-${x.date}` : x.id}`; renderWeek(rootEl); } }, '+ 🔔 Reminder')),
+    h('div', { class: 'tb-row' }, timeButtons('Start', st, nudgeStart), timeButtons('End', en, nudgeEnd),
+      reminderButton(x.reminders, (list) => editShift(x, (y) => (y.reminders = list)))),
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'spacer' }),
       x.auto ? h('button', { class: 'tb-btn wide', title: 'Take this day as vacation', onclick: () => { view.selectedShiftId = null; update((st) => { if (!st.vacation.includes(x.date)) st.vacation.push(x.date); }); } }, '🌴 Urlaub') : null,

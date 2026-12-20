@@ -10,10 +10,10 @@ export const MAX_REMINDERS = 5; // Google's limit per event
 const MAX_MIN = 40320; // Google allows up to 4 weeks before
 
 export const PRESETS = [
-  ['30 min', { min: 30 }],
-  ['7:30 that day', { at: '07:30' }],
-  ['1 day', { min: 1440 }],
-  ['1 week', { min: 10080 }],
+  ['30 minutes before', { min: 30 }],
+  ['At 7:30 that day', { at: '07:30' }],
+  ['1 day before', { min: 1440 }],
+  ['1 week before', { min: 10080 }],
 ];
 
 const same = (a, b) => (a.min != null ? a.min === b.min : a.at === b.at);
@@ -45,17 +45,28 @@ export function googleReminders(list, startMin) {
 }
 
 /**
- * Chips to pick reminders: the presets switch on/off, Custom… adds any other.
- * list: current reminders; onChange(newList).
+ * A small 🔔 button (with the number of reminders); tapping it opens the reminder window.
+ * list: current reminders; onChange(newList) is called on every change.
  */
-export function reminderPicker(list, onChange, { disabledReason = '' } = {}) {
-  const cur = Array.isArray(list) ? list : [];
-  const has = (r) => cur.some((x) => same(x, r));
-  const toggle = (r) => onChange(has(r) ? cur.filter((x) => !same(x, r)) : [...cur, r].slice(0, MAX_REMINDERS));
-  const full = cur.length >= MAX_REMINDERS;
-  const box = h('div', { class: 'rem-picker' });
+export function reminderButton(list, onChange, { disabledReason = '', cls = 'tb-btn' } = {}) {
+  const n = Array.isArray(list) ? list.length : 0;
+  return h('button', {
+    type: 'button', class: `${cls} rem-btn ${n ? 'on' : ''}`,
+    title: n ? `Reminders: ${list.map(remLabel).join(', ')}` : 'Add a reminder',
+    'aria-label': n ? `${n} reminder${n > 1 ? 's' : ''}` : 'Add a reminder',
+    onclick: () => reminderDialog(list, onChange, disabledReason),
+  }, '🔔', n ? h('span', { class: 'rem-count' }, n) : null);
+}
 
-  const custom = h('div', { class: 'rem-custom', hidden: true });
+// The reminder window: standard choices to tick, plus your own.
+function reminderDialog(list, onChange, disabledReason) {
+  let cur = Array.isArray(list) ? [...list] : [];
+  const dlg = h('dialog', { class: 'dialog rem-dialog' });
+  const close = () => { dlg.close(); dlg.remove(); };
+  const set = (next) => { cur = next.slice(0, MAX_REMINDERS); onChange(cur); draw(); };
+  const has = (r) => cur.some((x) => same(x, r));
+
+  // Your own: a number and a unit, or a time on the day.
   const num = h('input', { type: 'number', min: 1, max: 999, value: 2, 'aria-label': 'How many' });
   const unit = h('select', { 'aria-label': 'Unit' },
     [['min', 'minutes before'], ['h', 'hours before'], ['d', 'days before'], ['w', 'weeks before'], ['at', 'at a time that day']]
@@ -64,27 +75,37 @@ export function reminderPicker(list, onChange, { disabledReason = '' } = {}) {
   const at = h('input', { type: 'time', value: '07:00', step: 300, hidden: true, 'aria-label': 'Time' });
   unit.addEventListener('change', () => { at.hidden = unit.value !== 'at'; num.hidden = unit.value === 'at'; });
   const addCustom = () => {
-    const n = Math.max(1, Number(num.value) || 1);
-    const r = unit.value === 'at' ? { at: at.value || '07:00' } : { min: Math.min(n * { min: 1, h: 60, d: 1440, w: 10080 }[unit.value], MAX_MIN) };
-    if (!has(r)) onChange([...cur, r].slice(0, MAX_REMINDERS));
+    const r = unit.value === 'at' ? { at: at.value || '07:00' }
+      : { min: Math.min(Math.max(1, Number(num.value) || 1) * { min: 1, h: 60, d: 1440, w: 10080 }[unit.value], MAX_MIN) };
+    if (!has(r)) set([...cur, r]);
   };
-  custom.append(num, unit, at, h('button', { type: 'button', class: 'tb-btn', title: 'Add', onclick: addCustom }, '✓'));
 
-  const presets = PRESETS.map(([label, r]) => h('button', {
-    type: 'button', class: `tb-chip ${has(r) ? 'active' : ''}`, disabled: !!disabledReason || (full && !has(r)),
-    onclick: () => toggle(r),
-  }, label));
-  // Reminders that aren't presets show as their own chips with ✕.
-  const others = cur.filter((r) => !PRESETS.some(([, p]) => same(p, r))).map((r) => h('button', {
-    type: 'button', class: 'tb-chip active', title: 'Remove', onclick: () => onChange(cur.filter((x) => !same(x, r))),
-  }, `${remLabel(r)} ✕`));
+  const body = h('div', { class: 'rem-body' });
+  const draw = () => {
+    const full = cur.length >= MAX_REMINDERS;
+    const row = (label, r) => h('label', { class: 'rem-opt' },
+      h('input', { type: 'checkbox', checked: has(r), disabled: full && !has(r), onchange: () => set(has(r) ? cur.filter((x) => !same(x, r)) : [...cur, r]) }),
+      h('span', {}, label));
+    const own = cur.filter((r) => !PRESETS.some(([, p]) => same(p, r)));
+    body.replaceChildren(...[
+      ...PRESETS.map(([label, r]) => row(label, r)),
+      ...own.map((r) => row(r.at ? `At ${r.at} that day` : remLabel(r).replace(/^./, (c) => c.toUpperCase()), r)),
+      h('div', { class: 'rem-custom' },
+        h('span', { class: 'muted small' }, 'Custom'), num, unit, at,
+        h('button', { type: 'button', class: 'btn', disabled: full, onclick: addCustom }, 'Add')),
+      full ? h('p', { class: 'muted small' }, `Up to ${MAX_REMINDERS} reminders.`) : null,
+      cur.length && !getState().settings.gcalOn
+        ? h('p', { class: 'muted small rem-warn' }, 'Alerts come from Google Calendar: switch it on in Settings → Sync.') : null,
+    ].filter(Boolean));
+  };
+  draw();
 
-  box.append(
-    h('div', { class: 'rem-chips' }, presets, others,
-      h('button', { type: 'button', class: 'tb-chip', disabled: !!disabledReason || full, onclick: () => { custom.hidden = !custom.hidden; } }, 'Custom…')),
-    custom,
-    disabledReason ? h('div', { class: 'muted small' }, disabledReason)
-      : cur.length && !getState().settings.gcalOn ? h('div', { class: 'muted small rem-warn' }, 'Alerts come from Google Calendar: switch it on in Settings → Sync.')
-        : null);
-  return box;
+  dlg.append(h('form', { method: 'dialog', onsubmit: (e) => { e.preventDefault(); close(); } },
+    h('h2', {}, '🔔 Reminders'),
+    disabledReason ? h('p', { class: 'dialog-note' }, disabledReason) : body,
+    h('div', { class: 'dialog-actions' }, h('span', { class: 'spacer' }), h('button', { type: 'submit', class: 'btn primary' }, 'Done'))));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  document.body.append(dlg);
+  dlg.showModal();
 }

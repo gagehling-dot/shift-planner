@@ -4,7 +4,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## Done (from git history, newest first)
 - Phone turned sideways: side rail, compact toolbar, full week grid, 1/3/5 days
-- Reminders (30 min, 7:30 that day, 1 day, 1 week, custom) as Google Calendar alerts
+- Reminders behind a 🔔 button (30 min, 7:30 that day, 1 day, 1 week, custom) as Google Calendar alerts
 - Import .ics calendar files (Settings → Sync), no duplicates on re-import
 - Task window: date, time, length, category, notes, reminders, put on calendar
 - Home office days: Month view paint + 🏠 in the add-shift panel; synced to Google Calendar

@@ -32,7 +32,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
-- `js/reminders.js` – reminder chips; reminders reach the phone as Google Calendar alerts (no server).
+- `js/reminders.js` – 🔔 button + reminder window; reminders reach the phone as Google Calendar alerts (no server).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
