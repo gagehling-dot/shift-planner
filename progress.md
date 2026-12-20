@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Phone: holding an event or shift always moves it; resize with round handles above/below the selected one; short events drawn taller
 - Stats: a Year view (12-month charts) and a Days card: Urlaub (allowance left), home office, days off
 - Phone turned sideways: side rail, compact toolbar, full week grid, 1/3/5 days
 - Reminders behind a 🔔 button (30 min, 7:30 that day, 1 day, 1 week, custom) as Google Calendar alerts

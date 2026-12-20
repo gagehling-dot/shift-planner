@@ -926,12 +926,24 @@ html { -webkit-tap-highlight-color: transparent; }
 .cal-rem { margin-left: auto; font-size: .62rem; font-weight: 700; color: var(--sage-ink); background: var(--sage); border-radius: 999px; padding: 0 .3rem; }
 
 /* ---------- touch: bigger, grabbable ends on a selected event or shift ---------- */
+/* Touch: the edge strips do nothing (holding anywhere moves); round handles outside the event resize it. */
+.grip { display: none; }
 @media (pointer: coarse) {
-  .seg.selected .resize, .seg.selected .resize-top { touch-action: none; height: min(26px, 45%); }
-  .seg.selected:not(.short) { padding-top: 10px; } /* title clear of the top grab bar */
-  .seg.selected .resize::after, .seg.selected .resize-top::after {
-    width: 34px !important; height: 6px !important; margin-left: -17px !important; border-radius: 3px !important;
+  .seg .resize, .seg .resize-top { pointer-events: none; }
+  .seg .resize::after, .seg .resize-top::after { display: none !important; }
+  .grip {
+    display: block; position: absolute; z-index: 9; width: 44px; height: 30px; margin-left: -22px;
+    touch-action: none; cursor: ns-resize;
   }
+  /* Entirely outside the event: above its top, below its bottom. */
+  .grip-top { margin-top: -30px; }
+  .grip-top::after { top: auto; bottom: 3px; margin: 0 0 0 -8px; }
+  .grip-bottom::after { top: 3px; margin: 0 0 0 -8px; }
+  .grip::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+    border-radius: 50%; background: #fff; border: 2.5px solid var(--sage-ink, var(--accent)); box-shadow: 0 1px 4px rgb(47 54 51 / .3);
+  }
+  .drag-active .grip { display: none; }
 }
 .seg.shift.selected .resize::after, .seg.shift.selected .resize-top::after { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .tb-map { display: inline-flex; align-items: center; text-decoration: none; color: var(--sage-ink); background: var(--sage); border-color: var(--sage); font-weight: 600; white-space: nowrap; height: 28px; padding: 0 .55rem; border-radius: 999px; }

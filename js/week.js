@@ -159,9 +159,29 @@ function placeEl(el, start, end) {
   const a = Math.max(start, range.start);
   const b = Math.min(end, range.end);
   el.style.top = `${yFor(a)}px`;
-  el.style.height = `${Math.max(pxFor(b - a), 18)}px`;
+  el.style.height = `${Math.max(pxFor(b - a), minSegPx())}px`;
   const meta = el.querySelector('.seg-meta');
   if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end)}`;
+}
+
+// Mouse/pen only: pressing an event's top or bottom strip resizes it.
+const edgeStrip = (e) => (e.pointerType === 'touch' ? null : e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null);
+// Touch screens: a short event is drawn a little taller so a finger can hit it (times stay the same).
+const COARSE = window.matchMedia('(pointer: coarse)');
+const minSegPx = () => (COARSE.matches ? 24 : 18);
+
+// Round handles above and below the selected event or shift (shown on touch screens only).
+// They sit outside it, so the event itself is free for moving, however short it is.
+function gripsFor(el) {
+  if (!el) return [];
+  const sel = el.dataset.blockId ? `[data-block-id="${el.dataset.blockId}"]` : `[data-shift-id="${el.dataset.shiftId}"]`;
+  const x = `calc(${el.style.left} + (${el.style.width}) / 2)`;
+  const top = parseFloat(el.style.top);
+  const bottom = top + parseFloat(el.style.height);
+  return [
+    el.querySelector('.resize-top') ? h('div', { class: 'grip grip-top', dataset: { for: sel, edge: 'top' }, style: { left: x, top: `${top}px` }, 'aria-label': 'Drag to change the start' }) : null,
+    el.querySelector('.resize') ? h('div', { class: 'grip grip-bottom', dataset: { for: sel, edge: 'bottom' }, style: { left: x, top: `${bottom}px` }, 'aria-label': 'Drag to change the end' }) : null,
+  ];
 }
 
 // Side-by-side position of an event in its group of overlapping events.
@@ -277,17 +297,18 @@ const isDoubleTap = (id) => {
 };
 
 // Pointer down on an existing block: erase it, select it, move it, or resize it.
-function blockPointer(e, body, el) {
+// edge: 'top' | 'bottom' when the press started on one of the round touch handles.
+function blockPointer(e, body, el, gripEdge = null) {
   const block = getBlock(getState(), el.dataset.blockId);
   if (!block) return;
   e.stopPropagation();
   if (view.tool === 'erase') { e.preventDefault(); return removeOccurrence(block); }
-  // Its ends, once it's selected, resize straight away; anything else needs a short hold on touch.
-  const quickResize = el.classList.contains('selected') && e.target.closest('.resize, .resize-top');
-  const hold = quickResize ? null : touchHold(e, el);
+  // Mouse: the event's top and bottom edges resize. Touch: holding anywhere moves it; resizing
+  // uses the round handles outside a selected event, so small events stay easy to move.
+  const edge = gripEdge || edgeStrip(e);
+  const hold = edge ? null : touchHold(e, el);
   if (!hold) e.preventDefault();
 
-  const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
   const resizing = !!edge;
   const origStart = toMin(block.start);
   const origEnd = toMin(block.end) <= origStart ? 1440 : toMin(block.end);
@@ -367,17 +388,16 @@ function blockPointer(e, body, el) {
 
 // Pointer down on a shift: tap selects it; drag moves it (same day), or its edges change start/end.
 // Only the part on the shift's own day can be dragged; a night shift's morning part just selects it.
-function shiftPointer(e, el) {
+function shiftPointer(e, el, gripEdge = null) {
   const id = el.dataset.shiftId;
   const shift = findShift(getState(), id);
   if (!shift) return;
   e.stopPropagation();
-  const quickResize = el.classList.contains('selected') && e.target.closest('.resize, .resize-top');
-  const hold = quickResize ? null : touchHold(e, el);
+  const edge = gripEdge || edgeStrip(e);
+  const hold = edge ? null : touchHold(e, el);
   if (!hold) e.preventDefault();
 
   const draggable = !el.classList.contains('continued');
-  const edge = e.target.closest('.resize-top') ? 'top' : e.target.closest('.resize') ? 'bottom' : null;
   const origStart = toMin(shift.start);
   const origEnd = toMin(shift.end) <= origStart ? toMin(shift.end) + 1440 : toMin(shift.end); // may run past midnight
   const dur = origEnd - origStart;
@@ -532,6 +552,17 @@ function weekCount(s, typeId) {
 function onBodyDown(e) {
   if (e.button !== 0) return;
   const body = e.currentTarget;
+  const grip = e.target.closest('.grip');
+  if (grip) {
+    // Hide the handles while resizing; the next render puts them back at the new ends.
+    const grid = body.closest('.week-grid');
+    grid?.classList.add('drag-active');
+    window.addEventListener('pointerup', () => grid?.classList.remove('drag-active'), { once: true });
+    const target = body.querySelector(grip.dataset.for);
+    if (target?.classList.contains('block')) return blockPointer(e, body, target, grip.dataset.edge);
+    if (target) return shiftPointer(e, target, grip.dataset.edge);
+    return;
+  }
   const blockEl = e.target.closest('.seg.block');
   if (blockEl) return blockPointer(e, body, blockEl);
   const shiftEl = !view.tool && e.target.closest('.seg.shift');
@@ -726,7 +757,7 @@ function segmentEl(seg) {
   if (seg.start < range.start) seg = { ...seg, start: range.start, continued: true };
   if (seg.end > range.end) seg = { ...seg, end: range.end, continues: true };
   const top = yFor(seg.start);
-  const height = Math.max(pxFor(seg.end - seg.start), 18);
+  const height = Math.max(pxFor(seg.end - seg.start), minSegPx());
   const pos = { top: `${top}px`, height: `${height}px`, ...lanePos(seg.lane, seg.lanes) };
 
   if (seg.kind === 'shift') {
@@ -1169,6 +1200,7 @@ function renderWeek(root) {
         .map((t) => h('div', { class: 'rem-flag', style: { top: `${yFor(toMin(t.time))}px` } }, h('span', {}, `☑ ${t.time} ${t.title}`)))
     );
     const dayIndex = days.findIndex((x) => iso(x) === ds);
+    if (!ghost) body.append(...gripsFor(body.querySelector('.seg.selected')).filter(Boolean));
     if (!ghost && selected && selected.date === ds) body.append(blockToolbar(selected, dayIndex));
     if (!ghost && selectedShift && selectedShift.date === ds) body.append(shiftToolbar(selectedShift, dayIndex));
     if (!ghost && view.addShiftDate === ds) body.append(addShiftToolbar(ds, dayIndex));
