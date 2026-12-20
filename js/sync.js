@@ -236,9 +236,15 @@ let timer = null;
 onLocalChange(() => {
   if (!meta.connected) return;
   clearTimeout(timer);
-  timer = setTimeout(syncNow, 1500); // wait until you've stopped tapping for a moment
+  if (document.visibilityState === 'hidden') { timer = null; syncNow(); return; }
+  timer = setTimeout(() => { timer = null; syncNow(); }, 1500); // wait until you've stopped tapping for a moment
 });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); });
+// Coming back: fetch what changed elsewhere. Leaving (switching apps, locking the phone): send a
+// waiting change right away, while the phone still lets the app run for a moment.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncNow();
+  else if (timer) { clearTimeout(timer); timer = null; syncNow(); }
+});
 window.addEventListener('online', () => syncNow());
 setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60_000);
 syncNow(); // on opening the app

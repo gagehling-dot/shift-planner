@@ -27,6 +27,7 @@ const LOCAL_KEY = 'shiftplanner.gcal'; // this device's last run: { at, count, s
 
 let local = (() => { try { return JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; } catch { return {}; } })();
 let working = false;
+let again = false; // something asked for a copy while one was running: run once more afterwards
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 export const gcalStatus = () => {
@@ -452,7 +453,10 @@ const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
 // Two-way: first take in what changed in Google, then make Google match the planner.
 export async function copyNow({ force = false } = {}) {
   const s = getState();
-  if (working || !s.settings.gcalOn || !hasScope(CAL_SCOPE)) return;
+  if (!s.settings.gcalOn || !hasScope(CAL_SCOPE)) return;
+  // A change made while a copy is running would otherwise wait for the next sync (minutes, or
+  // until the app is opened again).
+  if (working) { again = true; return; }
   const sig = hash([...bodiesFor(s).values()].map((b) => b.id + b.h).sort().join('|') + (s.settings.gcalId || ''));
   // Nothing changed here and Google was checked a moment ago: skip.
   if (!force && local.sig === sig && Date.now() - (local.at || 0) < 60_000) return;
@@ -505,6 +509,7 @@ export async function copyNow({ force = false } = {}) {
     working = false;
     saveLocal();
     notifyStatus();
+    if (again) { again = false; setTimeout(() => copyNow(), 300); }
   }
 }
 
@@ -540,9 +545,14 @@ export function setIncludeNormal(on) {
 
 // After every Drive sync (i.e. after changes, on opening the app, every few minutes).
 let timer = null;
+// Right away when the app is being left, so a last change still reaches Google.
 onSynced(() => {
   clearTimeout(timer);
-  timer = setTimeout(() => copyNow(), 2500);
+  if (document.visibilityState === 'hidden') { timer = null; copyNow(); return; }
+  timer = setTimeout(() => { timer = null; copyNow(); }, 800);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden' && timer) { clearTimeout(timer); timer = null; copyNow(); }
 });
 
 // For checking the two-way logic without contacting Google.
