@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 6,
+    version: 7,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -87,6 +87,8 @@ function defaults() {
     vacation: [],
     // 'YYYY-MM-DD' weekdays marked as off (vacation, sick…): no automatic normal day.
     daysOff: [],
+    // 'YYYY-MM-DD' home office days: just a marker; shifts and hours stay as they are.
+    homeOffice: [],
     // { id, title, due: 'YYYY-MM-DD' | '', time: 'HH:MM' | '', minutes, typeId, done, demo }
     // Local for now; Google Tasks will feed this list once connected.
     tasks: exampleTasks(),
@@ -149,6 +151,11 @@ function migrate(s) {
     s.version = 5;
   }
   if (s.version < 6) s.version = 6; // v6: repeating events, all-day events, vacation days
+  if (s.version < 7) { // v7: home office days
+    if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
+    s.version = 7;
+  }
+  if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
   if (!Array.isArray(s.tasks)) s.tasks = [];
   if (!Array.isArray(s.allDay)) s.allDay = [];
   if (!Array.isArray(s.vacation)) s.vacation = [];

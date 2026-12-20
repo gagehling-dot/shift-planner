@@ -943,3 +943,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .drag-active .seg.block, .drag-active .seg.shift { transition: left .14s ease, width .14s ease; }
 .drag-active .block-toolbar { visibility: hidden; }
 .seg.drag-origin { pointer-events: none; z-index: 2; background: transparent; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
+
+/* Home office marker */
+.tag.home { background: #f3e9d8; color: #7a5a2b; }
+.cal-home { font-size: .7rem; line-height: 1; }

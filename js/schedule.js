@@ -13,6 +13,10 @@ export const monthEntered = (state, dateStr) => {
 };
 
 export const isVacation = (state, dateStr) => state.vacation.includes(dateStr);
+export const isHomeOffice = (state, dateStr) => (state.homeOffice || []).includes(dateStr);
+export const toggleHomeOffice = (st, dateStr) => {
+  st.homeOffice = isHomeOffice(st, dateStr) ? st.homeOffice.filter((d) => d !== dateStr) : [...(st.homeOffice || []), dateStr];
+};
 // Off or Urlaub: either way, no automatic normal day.
 export const isDayOff = (state, dateStr) => state.daysOff.includes(dateStr) || isVacation(state, dateStr);
 

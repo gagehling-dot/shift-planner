@@ -4,7 +4,7 @@
 // Tapping a day that already has that shift removes it again.
 // Normal days are not painted: they're filled in automatically (schedule.js).
 import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
-import { shiftsOn, isDayOff, isVacation, blocksOn, allDayOn, vacationUsed } from './schedule.js';
+import { shiftsOn, isDayOff, isVacation, isHomeOffice, blocksOn, allDayOn, vacationUsed } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { showWeekOf, dueReminders } from './week.js';
 import { isPhone } from './phone.js';
@@ -21,6 +21,7 @@ const view = {
 
 const OFF = 'off'; // palette entry for marking a day off (free day, sick…)
 const VAC = 'vacation'; // palette entry for Urlaub (counted against the yearly allowance)
+const HOME = 'home'; // palette entry for home office days (a marker on top of the day's shift)
 
 let paint = null; // { mode: 'add'|'remove'|'erase', visited: Set }
 
@@ -34,6 +35,10 @@ function applyPaint(date) {
       s.shifts = s.shifts.filter((x) => x.date !== date);
       s.daysOff = s.daysOff.filter((d) => d !== date);
       s.vacation = s.vacation.filter((d) => d !== date);
+      s.homeOffice = s.homeOffice.filter((d) => d !== date);
+    } else if (view.typeId === HOME) {
+      s.homeOffice = s.homeOffice.filter((d) => d !== date);
+      if (paint.mode === 'add') s.homeOffice.push(date);
     } else if (view.typeId === OFF || view.typeId === VAC) {
       // A day is either Off or Urlaub, not both.
       s.daysOff = s.daysOff.filter((d) => d !== date);
@@ -65,6 +70,7 @@ function startPaint(e) {
   const st = getState();
   const has = view.typeId === OFF ? st.daysOff.includes(date)
     : view.typeId === VAC ? isVacation(st, date)
+    : view.typeId === HOME ? isHomeOffice(st, date)
     : st.shifts.some((x) => x.date === date && x.typeId === view.typeId);
   paint = { mode: view.eraser ? 'erase' : has ? 'remove' : 'add', visited: new Set() };
   applyPaint(date);
@@ -103,7 +109,7 @@ function shiftMinutes(s) {
 export function renderRoster(root) {
   const s = getState();
   const paintable = s.shiftTypes.filter((t) => !t.auto);
-  if (view.typeId !== OFF && view.typeId !== VAC && !paintable.some((t) => t.id === view.typeId)) {
+  if (![OFF, VAC, HOME].includes(view.typeId) && !paintable.some((t) => t.id === view.typeId)) {
     view.typeId = paintable[0]?.id || OFF;
     view.locationId = paintable[0]?.locationId || '';
   }
@@ -148,6 +154,12 @@ export function renderRoster(root) {
       onclick: () => { view.typeId = VAC; view.eraser = false; renderRoster(root); },
     }, h('span', { class: 'swatch' }), h('span', {}, '🌴 Urlaub')),
     h('button', {
+      class: `pal-btn ${!view.eraser && view.typeId === HOME ? 'active' : ''}`,
+      style: { '--c': '#b08d57' },
+      title: 'Mark home office days (shifts stay as they are)',
+      onclick: () => { view.typeId = HOME; view.eraser = false; renderRoster(root); },
+    }, h('span', { class: 'swatch' }), h('span', {}, '🏠 Home office')),
+    h('button', {
       class: `pal-btn eraser ${view.eraser ? 'active' : ''}`,
       onclick: () => { view.eraser = true; renderRoster(root); },
     }, '⌫ Clear day')
@@ -158,7 +170,7 @@ export function renderRoster(root) {
     [{ id: '', name: 'None' }, ...s.locations].map((l) =>
       h('button', {
         class: `chip-btn ${view.locationId === l.id ? 'active' : ''}`,
-        disabled: view.eraser || view.typeId === OFF || view.typeId === VAC,
+        disabled: view.eraser || [OFF, VAC, HOME].includes(view.typeId),
         onclick: () => { view.locationId = l.id; renderRoster(root); },
       }, l.name)
     )
@@ -178,6 +190,7 @@ export function renderRoster(root) {
   const inMonth = Array.from({ length: daysInMonth }, (_, i) => shiftsOn(s, iso(addDays(m, i)))).flat();
   const offCount = s.daysOff.filter((d) => d.startsWith(monthKey)).length;
   const vacMonth = s.vacation.filter((d) => d.startsWith(monthKey)).length;
+  const homeMonth = s.homeOffice.filter((d) => d.startsWith(monthKey)).length;
   const year = m.getFullYear();
   const used = vacationUsed(s, year);
   const allowance = Number(s.settings.vacationDays) || 0;
@@ -194,13 +207,15 @@ export function renderRoster(root) {
       ? [byType.map(({ t, n }) => h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: locationColor(t.locationId) } }), `${n}× ${t.name}`)),
          offCount ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#cbd5e1' } }), `${offCount}× Off`) : null,
          vacMonth ? h('span', { class: 'sum-item' }, h('span', { class: 'swatch', style: { background: '#14b8a6' } }), `${vacMonth}× Urlaub`) : null,
+         homeMonth ? h('span', { class: 'sum-item' }, `🏠 ${homeMonth}× Home office`) : null,
          h('span', { class: 'sum-total' }, `${fmtDur(total)} scheduled`), vacCounter]
-      : [h('span', { class: 'muted' }, 'No shifts this month yet. Tap your shifts in; weekdays without a shift become normal days automatically.'), vacCounter]
+      : [h('span', { class: 'muted' }, 'No shifts this month yet. Tap your shifts in; weekdays without a shift become normal days automatically.'),
+         homeMonth ? h('span', { class: 'sum-item' }, `🏠 ${homeMonth}× Home office`) : null, vacCounter]
   );
 
   root.replaceChildren(h('div', { class: 'roster' },
     toolbar,
-    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster in.`),
+    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster and home office days in.`),
     swipeBox, summary));
 }
 
@@ -227,6 +242,7 @@ function monthGrid(s, m, now) {
       },
         h('div', { class: 'cal-top' },
           h('div', { class: 'cal-num' }, d.getDate()),
+          isHomeOffice(s, ds) ? h('span', { class: 'cal-home', title: 'Home office' }, '🏠') : null,
           holiday ? h('span', { class: 'cal-holiday', title: holiday }, holiday) : null,
           rem.length ? h('span', { class: 'cal-rem', title: rem.map((t) => t.title).join('\n') }, `☑${rem.length > 1 ? rem.length : ''}`) : null),
         allDay.map((e) => h('span', { class: 'cal-allday', style: { '--c': e.typeId ? blockType(e.typeId).color : '#64748b' }, title: e.title }, e.title || 'Untitled')),

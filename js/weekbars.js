@@ -2,7 +2,7 @@
 // fits on one screen. Empty track = free time. Tap a day to open it in the Day tab.
 import { getState, blockType, shiftColor } from './store.js';
 import { addDays, iso, today, startOfWeek, fmtDay, fmtDur, fmtWeekRange, weekNumber, toMin } from './dates.js';
-import { daySegments, freeGaps, blocksOn, isVacation, isDayOff } from './schedule.js';
+import { daySegments, freeGaps, blocksOn, isVacation, isDayOff, isHomeOffice } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { openDay, hoursToggle } from './week.js';
 import { h } from './ui.js';
@@ -28,7 +28,7 @@ export function renderWeekBars(root) {
     weekFree += free;
     for (const x of segs) if (x.kind === 'shift') shiftMin += x.end - x.start;
     const d = addDays(ws, days.indexOf(ds));
-    const tag = isVacation(s, ds) ? '🌴' : isDayOff(s, ds) ? 'Off' : berlinHoliday(ds) ? '★' : '';
+    const tag = isVacation(s, ds) ? '🌴' : isDayOff(s, ds) ? 'Off' : berlinHoliday(ds) ? '★' : isHomeOffice(s, ds) ? '🏠' : '';
     return h('button', { class: `wrow ${ds === now ? 'today' : ''}`, onclick: () => openDay(ds), title: berlinHoliday(ds) || undefined },
       h('span', { class: 'wrow-day' }, fmtDay(d), h('b', {}, d.getDate()), tag ? h('i', {}, tag) : null),
       h('span', { class: 'wrow-track' },

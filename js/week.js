@@ -4,7 +4,7 @@
 // Tapping a block or a shift selects it and shows a small edit toolbar next to it.
 import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
 import { addDays, fmtDay, fmtDayNum, fmtDur, fmtWeekRange, fromMin, iso, parse, startOfWeek, today, toMin, weekNumber, isWeekend } from './dates.js';
-import { daySegments, freeGaps, layoutLanes, isDayOff, isVacation, autoNormal, blocksOn, allDayOn } from './schedule.js';
+import { daySegments, freeGaps, layoutLanes, isDayOff, isVacation, isHomeOffice, toggleHomeOffice, autoNormal, blocksOn, allDayOn } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { h } from './ui.js';
 import { openSettingsTab } from './setup.js';
@@ -588,6 +588,11 @@ function addShiftToolbar(date, dayIndex) {
         title: t.locationId ? `Usually at ${locationName(t.locationId)}` : '',
         onclick: () => add(t),
       }, `${t.name} `, h('span', { class: 'muted' }, `${t.start}–${t.end}`)))),
+    h('div', { class: 'tb-row' },
+      h('button', {
+        class: `tb-chip ${isHomeOffice(s, date) ? 'active' : ''}`, style: { '--c': '#b08d57' }, title: 'Mark this day as home office (the shift stays)',
+        onclick: () => update((st) => toggleHomeOffice(st, date)),
+      }, isHomeOffice(s, date) ? '🏠 Home office ✓' : '🏠 Home office')),
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'muted' }, 'You can change location and times afterwards.'),
       h('span', { class: 'spacer' }),
@@ -1115,6 +1120,7 @@ function renderWeek(root) {
       h('div', { class: 'day-tags' },
         h('span', { class: 'day-free' }, free ? `${fmtDur(free)} free` : 'no free time'),
         off && isVacation(s, ds) ? h('span', { class: 'tag vacation', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'tag off', title: 'Marked off' }, 'Off') : null,
+        isHomeOffice(s, ds) ? h('span', { class: 'tag home', title: 'Home office' }, '🏠') : null,
         holiday ? h('span', { class: 'tag holiday', title: holiday }, holiday) : null,
         reminders.length ? h('a', { class: 'tag rem', href: '#tasks', title: `Due this day:\n${reminders.map((t) => `${t.time ? t.time + ' ' : ''}${t.title}`).join('\n')}` }, `☑ ${reminders.length}`) : null,
         off ? h('button', { class: 'add-shift', title: 'Undo day off', onclick: () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== ds); st.vacation = st.vacation.filter((x) => x !== ds); }) }, '↺') : null,

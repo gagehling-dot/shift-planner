@@ -5,14 +5,14 @@
 //
 // Changes made in that calendar (by you or by Claude) come back: edited events update the planner
 // item, deleted ones are deleted here, and new ones become planner items (a shift if the name is a
-// shift type, Urlaub if it says Urlaub, otherwise an event with a guessed category). If an item was
+// shift type, Urlaub if it says Urlaub, a home office day if it says Home office, otherwise an event with a guessed category). If an item was
 // changed on both sides, Google's version wins. A copy of the data is kept before applying.
 //
 // Each planner item gets a fixed Google event id (derived from its own id), so running the copy
 // twice — or from two devices at once — updates the same events instead of duplicating them.
 import { getState, update, uid, shiftType, blockType, locationName } from './store.js';
 import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
-import { shiftsOn, blocksOn, isVacation } from './schedule.js';
+import { shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
 import { addDays, iso, parse, today, toMin } from './dates.js';
 
 const BASE = 'https://www.googleapis.com/calendar/v3';
@@ -98,6 +98,9 @@ function desiredEvents(s) {
     if (isVacation(s, ds)) {
       out.set(`v:${ds}`, { summary: '🌴 Urlaub', start: { date: ds }, end: { date: nextDay(ds) }, transparency: 'transparent', colorId: '7' });
     }
+    if (isHomeOffice(s, ds)) {
+      out.set(`h:${ds}`, { summary: '🏠 Home office', start: { date: ds }, end: { date: nextDay(ds) }, transparency: 'transparent', colorId: '5' });
+    }
   }
   for (const e of s.allDay) {
     if (e.end < first || e.start > last) continue;
@@ -163,6 +166,7 @@ async function remoteEvents(calId) {
 // ----- turning Google events into planner items -----
 const lc = (t) => (t || '').trim().toLowerCase();
 const isUrlaub = (title) => /urlaub|vacation|🌴/i.test(title || '');
+const isHomeTitle = (title) => /home ?office|homeoffice|🏠/i.test(title || '');
 const dayBefore = (d) => iso(addDays(parse(d), -1));
 
 function matchLocation(st, text) {
@@ -226,6 +230,10 @@ function importNew(st, g) {
       for (let d = start; d <= end; d = nextDay(d)) if (!st.vacation.includes(d)) st.vacation.push(d);
       return;
     }
+    if (isHomeTitle(title)) {
+      for (let d = start; d <= end; d = nextDay(d)) if (!st.homeOffice.includes(d)) st.homeOffice.push(d);
+      return;
+    }
     const cat = g.colorId ? guessCategory(st, g).typeId : '';
     st.allDay.push({ id: uid(), title: title || 'Untitled', start, end: end < start ? start : end, typeId: cat });
     return;
@@ -265,6 +273,7 @@ function applyDelete(st, key) {
     }
     case 'a': st.allDay = st.allDay.filter((x) => x.id !== id); break;
     case 'v': st.vacation = st.vacation.filter((d) => d !== id); break;
+    case 'h': st.homeOffice = st.homeOffice.filter((d) => d !== id); break;
   }
 }
 
@@ -309,7 +318,7 @@ function applyChange(st, key, g) {
     if (title !== label) b.note = title;
     return;
   }
-  if (kind === 'a' && allDayNow && !isUrlaub(title)) {
+  if (kind === 'a' && allDayNow && !isUrlaub(title) && !isHomeTitle(title)) {
     const x = st.allDay.find((y) => y.id === id);
     if (!x) return;
     const end = g.end?.date ? dayBefore(g.end.date) : g.start.date;
@@ -348,7 +357,7 @@ function pullChanges(remote, synced) {
     if (norm(g) !== last) ops.push((st) => applyChange(st, m.key, g)); // edited in Google (wins over an edit here)
   }
   for (const [id, g] of remote) {
-    if (id.startsWith('sp') && hexToKey(id).match(/^[sbav]:/)) {
+    if (id.startsWith('sp') && hexToKey(id).match(/^[sbavh]:/)) {
       if (edge(g.start).date < first) keep.add(id); // started before the window: leave alone
       continue;
     }
