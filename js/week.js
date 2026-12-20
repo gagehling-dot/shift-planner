@@ -157,10 +157,49 @@ function placeEl(el, start, end) {
   const a = Math.max(start, range.start);
   const b = Math.min(end, range.end);
   el.style.top = `${yFor(a)}px`;
-  el.style.height = `${Math.max(pxFor(b - a), 14)}px`;
+  el.style.height = `${Math.max(pxFor(b - a), 18)}px`;
   const meta = el.querySelector('.seg-meta');
   if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end)}`;
 }
+
+// Side-by-side position of an event in its group of overlapping events.
+const lanePos = (lane, lanes) => ({ left: `calc(${lane * (100 / lanes)}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` });
+const segKey = (g) => (g.kind === 'shift' ? `s:${g.item.auto ? `auto-${g.item.date}` : g.item.id}` : `b:${g.item.id}`);
+
+// While something is dragged, the week isn't redrawn (a sync in the background would
+// otherwise pull the event out from under the pointer). It's redrawn once on drop.
+let dragActive = false;
+let renderPending = false;
+const beginDrag = () => { dragActive = true; renderPending = false; };
+const endDrag = () => {
+  dragActive = false;
+  document.querySelectorAll('.week-grid.drag-active').forEach((g) => g.classList.remove('drag-active'));
+  if (renderPending) { renderPending = false; setTimeout(() => renderWeek(rootEl)); }
+};
+
+// Lays a day out again with the dragged item at its new time, so the other events make room
+// right away and the drop lands exactly where it's shown.
+// moving: { key, kind, date, start, end }; el: the element being dragged.
+function relayout(body, moving, el) {
+  if (!body) return;
+  const date = body.dataset.date;
+  const els = new Map();
+  for (const c of body.children) {
+    if (c === el) continue;
+    if (c.dataset.blockId) els.set(`b:${c.dataset.blockId}`, c);
+    else if (c.dataset.shiftId) els.set(`s:${c.dataset.shiftId}`, c);
+  }
+  const segs = daySegments(getState(), date).filter((g) => segKey(g) !== moving.key);
+  if (moving.date === date) segs.push({ kind: moving.kind, item: {}, start: moving.start, end: Math.min(moving.end, 1440), moving: true });
+  segs.sort((a, b) => a.start - b.start || b.end - a.end);
+  for (const g of layoutLanes(segs)) {
+    const target = g.moving ? el : els.get(segKey(g));
+    if (target) Object.assign(target.style, lanePos(g.lane, g.lanes));
+  }
+}
+
+// A faint outline where the dragged item started.
+const originMark = (el) => h('div', { class: 'seg drag-origin', style: { top: el.style.top, height: el.style.height, left: el.style.left, width: el.style.width } });
 
 // Tap or drag on empty time with a category selected: stamp a new block.
 // The block stays inside the free stretch you started in.
@@ -177,6 +216,7 @@ function stampPointer(e, body) {
   if (hi - lo < SNAP) return;
   const hold = touchHold(e, null);
   if (!hold) e.preventDefault();
+  beginDrag();
 
   const t = blockType(view.tool);
   const activity = currentActivity();
@@ -215,6 +255,7 @@ function stampPointer(e, body) {
     },
     (ev) => {
       hold?.end();
+      endDrag();
       if (ev.type === 'pointercancel' || hold?.cancelled) return el.remove();
       const typeId = view.tool;
       view.tool = null; // one event placed: back to normal mode
@@ -254,6 +295,9 @@ function blockPointer(e, body, el) {
   let date = block.date;
   let start = origStart;
   let end = origEnd;
+  let curBody = body;
+  const key = `b:${block.id}`;
+  beginDrag();
 
   trackPointer(
     (ev) => {
@@ -267,7 +311,8 @@ function blockPointer(e, body, el) {
       if (!moved) {
         moved = true;
         el.classList.add('dragging');
-        if (!resizing) Object.assign(el.style, { left: '2px', width: 'calc(100% - 4px)' });
+        body.closest('.week-grid')?.classList.add('drag-active');
+        if (!resizing) body.append(originMark(el));
       }
       const dm = roundTo(((ev.clientY - startY) / PX_PER_HOUR) * 60, SNAP);
       if (edge === 'bottom') {
@@ -281,14 +326,20 @@ function blockPointer(e, body, el) {
         if (over && over.dataset.date !== date) {
           date = over.dataset.date;
           over.append(el);
+          const left = curBody;
+          curBody = over;
+          relayout(left, { key, kind: 'block', date, start, end }, el); // the day it left closes the gap
         }
       }
       placeEl(el, start, end);
+      relayout(curBody, { key, kind: 'block', date, start, end }, el);
     },
     (ev) => {
       hold?.end();
+      endDrag();
       if (hold?.cancelled) return;
       if (ev.type === 'pointercancel') return renderWeek(rootEl);
+      if (moved && start === origStart && end === origEnd && date === block.date) return renderWeek(rootEl); // dropped where it was
       if (moved && isRepeating(block)) {
         // Moving one repeat: it becomes its own event, the rest of the series stays.
         update((st) => { view.selectedId = detachOccurrence(st, block, { date, start: fromMin(start), end: fromMin(end) }); });
@@ -332,13 +383,20 @@ function shiftPointer(e, el) {
   let moved = false;
   let start = origStart;
   let end = origEnd;
+  const body = el.closest('.day-body');
+  beginDrag();
 
   trackPointer(
     (ev) => {
       if (hold && !hold.armed) { if (hold.moved(ev)) hold.cancel(); return; }
       if (hold?.cancelled || !draggable) return;
       if (!moved && Math.abs(ev.clientY - startY) < 5) return;
-      if (!moved) { moved = true; el.classList.add('dragging'); }
+      if (!moved) {
+        moved = true;
+        el.classList.add('dragging');
+        body?.closest('.week-grid')?.classList.add('drag-active');
+        if (!edge) body?.append(originMark(el));
+      }
       const dm = roundTo(((ev.clientY - startY) / PX_PER_HOUR) * 60, SNAP);
       if (edge === 'top') start = clamp(origStart + dm, 0, origEnd - SNAP);
       else if (edge === 'bottom') end = clamp(origEnd + dm, origStart + SNAP, 1440);
@@ -349,9 +407,11 @@ function shiftPointer(e, el) {
       placeEl(el, start, Math.min(end, 1440));
       const meta = el.querySelector('.seg-meta');
       if (meta) meta.textContent = `${fromMin(start)}–${fromMin(end % 1440)}`;
+      relayout(body, { key: `s:${id}`, kind: 'shift', date: shift.date, start, end }, el);
     },
     (ev) => {
       hold?.end();
+      endDrag();
       if (hold?.cancelled) return;
       if (ev.type === 'pointercancel') return renderWeek(rootEl);
       if (!moved) return selectShift(view.selectedShiftId === id ? null : id);
@@ -373,6 +433,7 @@ function startTaskDrag(e, task) {
     h('span', { class: 'seg-title' }, task.title), h('span', { class: 'seg-meta' }));
   document.body.append(ghost);
   let target = null; // { body, start }
+  beginDrag();
 
   const moveGhost = (ev) => { ghost.style.left = `${ev.clientX + 12}px`; ghost.style.top = `${ev.clientY + 12}px`; };
   moveGhost(e);
@@ -380,13 +441,24 @@ function startTaskDrag(e, task) {
     (ev) => {
       moveGhost(ev);
       const body = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
-      if (!body) { preview.remove(); target = null; return; }
+      const left = target?.body;
+      if (!body) {
+        preview.remove();
+        target = null;
+        if (left) relayout(left, { key: 'preview', kind: 'block', date: '', start: 0, end: 0 }, preview);
+        return;
+      }
       const start = clamp(roundTo(minuteAt(body, ev.clientY) - 15, SNAP), range.start, range.end - len);
-      if (preview.parentNode !== body) body.append(preview);
+      if (preview.parentNode !== body) {
+        body.append(preview);
+        if (left && left !== body) relayout(left, { key: 'preview', kind: 'block', date: '', start: 0, end: 0 }, preview);
+      }
       placeEl(preview, start, start + len);
+      relayout(body, { key: 'preview', kind: 'block', date: body.dataset.date, start, end: start + len }, preview);
       target = { body, start };
     },
     (ev) => {
+      endDrag();
       ghost.remove();
       preview.remove();
       if (ev.type === 'pointercancel' || !target) return;
@@ -648,8 +720,7 @@ function segmentEl(seg) {
   if (seg.end > range.end) seg = { ...seg, end: range.end, continues: true };
   const top = yFor(seg.start);
   const height = Math.max(pxFor(seg.end - seg.start), 18);
-  const width = 100 / seg.lanes;
-  const pos = { top: `${top}px`, height: `${height}px`, left: `calc(${seg.lane * width}% + 2px)`, width: `calc(${width}% - 4px)` };
+  const pos = { top: `${top}px`, height: `${height}px`, ...lanePos(seg.lane, seg.lanes) };
 
   if (seg.kind === 'shift') {
     const x = seg.item;
@@ -943,6 +1014,7 @@ export function hoursToggle(s, before) {
 export function renderDay(root) { mode = 'day'; renderWeek(root); }
 
 function renderWeek(root) {
+  if (dragActive) { renderPending = true; return; } // redrawn once the drag ends
   rootEl = root;
   const s = getState();
   const prevPx = PX_PER_HOUR;

@@ -938,3 +938,8 @@ html { -webkit-tap-highlight-color: transparent; }
 .seg.shift.selected .resize::after, .seg.shift.selected .resize-top::after { background: color-mix(in srgb, var(--ink) 55%, transparent); }
 .tb-map { display: inline-flex; align-items: center; text-decoration: none; color: var(--sage-ink); background: var(--sage); border-color: var(--sage); font-weight: 600; white-space: nowrap; height: 28px; padding: 0 .55rem; border-radius: 999px; }
 .tb-map[hidden] { display: none; }
+
+/* Dragging: other events slide aside smoothly; a faint outline marks where the dragged one started. */
+.drag-active .seg.block, .drag-active .seg.shift { transition: left .14s ease, width .14s ease; }
+.drag-active .block-toolbar { visibility: hidden; }
+.seg.drag-origin { pointer-events: none; z-index: 2; background: transparent; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); }
