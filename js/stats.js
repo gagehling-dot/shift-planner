@@ -1,6 +1,6 @@
 // Stats: how often you did each category / activity per week, month or year, plus work time
 // and days (Urlaub, home office, days off).
-import { getState, locationName, locationColor } from './store.js';
+import { getState, locationName, locationColor, shiftType } from './store.js';
 import { addDays, fmtDur, fmtMonth, fmtWeekRange, iso, startOfWeek, today, toMin, weekNumber } from './dates.js';
 import { shiftsOn, blocksOn, vacationUsed } from './schedule.js';
 import { h } from './ui.js';
@@ -67,8 +67,12 @@ function dayStats(state, days) {
   return { vacation: count(state.vacation), home: count(state.homeOffice), off: count(state.daysOff) };
 }
 
+// Normal days (automatic or painted) aren't counted: only real shifts are.
 function shiftStats(state, days) {
-  const all = days.flatMap((d) => shiftsOn(state, d));
+  const every = days.flatMap((d) => shiftsOn(state, d));
+  const isNormal = (x) => x.auto || shiftType(x.typeId).auto;
+  const all = every.filter((x) => !isNormal(x));
+  const normalDays = every.length - all.length;
   const byType = new Map();
   const byLocation = new Map();
   for (const x of all) {
@@ -80,7 +84,7 @@ function shiftStats(state, days) {
     l.count += 1; l.minutes += m;
     byLocation.set(x.locationId || '', l);
   }
-  return { count: all.length, minutes: all.reduce((a, x) => a + minutesOf(x), 0), byType, byLocation };
+  return { count: all.length, minutes: all.reduce((a, x) => a + minutesOf(x), 0), byType, byLocation, normalDays };
 }
 
 // ----- pieces -----
@@ -186,6 +190,7 @@ function shiftCard(state, ctx) {
     prevMin != null
       ? h('div', { class: 'stat-delta muted small' }, prevMin === cur.minutes ? `same as last ${view.mode}` : `${cur.minutes > prevMin ? '+' : '−'}${fmtDur(Math.abs(cur.minutes - prevMin))} vs last ${view.mode}`)
       : null,
+    cur.normalDays ? h('div', { class: 'muted small' }, `Not counting ${cur.normalDays} normal day${cur.normalDays === 1 ? '' : 's'}`) : null,
     trendBars(ctx.trend.map((p) => ({
       value: p.shifts.minutes, text: `${hours(p.shifts.minutes)}h · ${p.shifts.count} shifts`, label: p.label, short: p.short, current: p.current,
     })), '#475569', 'Hours worked'),
