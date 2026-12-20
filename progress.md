@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Event panel: Length chips (15m 30m 45m 1h 1½h 2h) set how long an event is in one tap
 - Phone: holding an event or shift always moves it; grab bars only on a selected event tall enough (short ones: −/+ in the panel); short events drawn taller
 - Google Calendar: a change made while a copy was running is sent right after it; leaving the app sends waiting changes at once
 - Stats: a Year view (12-month charts) and a Days card: Urlaub (allowance left), home office, days off

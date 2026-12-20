@@ -1038,3 +1038,6 @@ body.landscape .task-panel {
 body.landscape .cal-cell { min-height: 58px; }
 body.landscape .view-menu { right: 0; left: auto; }
 .block-toolbar .rem-btn { height: 28px; padding: 0 .45rem; }
+.tb-lengths { gap: .3rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tb-lengths .tb-chip { padding: 0 .55rem; flex: none; }
+.tb-lengths .tb-chip:disabled { opacity: .35; }

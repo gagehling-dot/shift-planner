@@ -821,6 +821,8 @@ function gapEl(gap) {
 
 // ----- edit toolbar for the selected block -----
 
+// Length chips: one tap sets how long the event is (it keeps its start).
+const LENGTHS = [[15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1½h'], [120, '2h']];
 const REPEATS = [['day', 'Daily'], ['week', 'Weekly'], ['2weeks', '2 weeks'], ['month', 'Monthly']];
 
 function blockToolbar(b, dayIndex) {
@@ -902,6 +904,12 @@ function blockToolbar(b, dayIndex) {
       timeCtl('Start', 'start', st), timeCtl('End', 'end', en),
       linkedTask ? null : h('button', { class: 'tb-switch', role: 'switch', 'aria-checked': String(!!every), title: every ? 'Repeats · tap to make it a one-off' : 'Repeat this event', onclick: () => setRepeat(every ? '' : 'week') },
         h('span', { class: `switch ${every ? 'on' : ''}` }), '↻')),
+    h('div', { class: 'tb-row tb-lengths' },
+      h('span', { class: 'tb-label' }, 'Length'),
+      LENGTHS.map(([m, label]) => h('button', {
+        class: `tb-chip ${en - st === m ? 'active' : ''}`, disabled: st + m > 1440, title: `Make it ${label} long`,
+        onclick: () => editBlock(b.id, (x) => (x.end = fromMin(st + m))),
+      }, label))),
     every ? h('div', { class: 'tb-row tb-repeat' },
       REPEATS.map(([v, label]) => h('button', { class: `tb-chip ${every === v ? 'active' : ''}`, onclick: () => setRepeat(v) }, label)),
       h('label', { class: 'tb-until' }, 'until',
