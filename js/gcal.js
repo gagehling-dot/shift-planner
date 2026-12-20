@@ -177,7 +177,7 @@ function matchLocation(st, text) {
 const matchShiftType = (st, title) => st.shiftTypes.find((t) => lc(t.name) === lc(title)) || null;
 
 // Category for a new event: by activity name, then category name, then Google colour.
-function guessCategory(st, g) {
+export function guessCategory(st, g) {
   const title = lc(g.summary);
   for (const t of st.blockTypes) {
     const a = t.activities?.find((x) => lc(x.name) === title);

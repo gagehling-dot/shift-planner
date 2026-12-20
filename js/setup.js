@@ -7,6 +7,7 @@ import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary } from './sync.js';
 import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal } from './gcal.js';
 import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
+import { importIcsFile } from './ics.js';
 
 // Preset shades: locations stay in one blue-grey family; categories get clear, distinct colours.
 const LOCATION_SHADES = ['#34425e', '#4f6a8f', '#7385a3', '#3e5c6e', '#5a5c82', '#94a3b8'];
@@ -453,6 +454,11 @@ export function renderSetup(root) {
     ],
     backup: () => [
       googleCard(s),
+      h('section', { class: 'card' },
+        h('h2', {}, 'Import calendar file'),
+        h('p', { class: 'muted' }, 'Add events from an .ics file (from Outlook, Apple Calendar, Google Calendar, a booking email …). You choose which ones before anything is added.'),
+        h('div', { class: 'setup-row' },
+          h('button', { class: 'btn', onclick: importIcsFile }, '⤒ Choose .ics file'))),
       h('section', { class: 'card' },
         h('h2', {}, 'Backup'),
         h('p', { class: 'muted' }, 'A file with all your data, to keep somewhere safe or to move it by hand.'),

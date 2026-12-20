@@ -80,6 +80,7 @@ function defaults() {
     shifts: [],
     // { id, date, typeId, title, start, end, repeat?: { every: 'day'|'week'|'2weeks'|'month', until: '' }, skip?: ['YYYY-MM-DD'] }
     // A block with `repeat` is a series: it shows on every matching date from `date` on, except `skip`.
+    // Optional: place, info, taskId, icsUid (UID from an imported calendar file, to skip it next time).
     blocks: [],
     // All-day / multi-day events: { id, title, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', typeId: '' | category id }
     allDay: [],
