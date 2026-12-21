@@ -214,13 +214,14 @@ function row(key, { color, main, sub, badges = [], onDelete, editor, cls = '' })
 // ---- Shift types ----
 function shiftEditor(t) {
   const set = (k) => (e) => saveQuiet((st) => (st.shiftTypes.find((x) => x.id === t.id)[k] = e.target.value));
+  const setTime = (k) => (e) => { if (e.target.value) set(k)(e); rerender(); }; // a cleared time keeps the old one
   const del = t.auto ? null : () => deleteShiftType(t);
   return [
     h('div', { class: 'ed-grid' },
       field('Name', h('input', { type: 'text', value: t.name, onchange: set('name') })),
       field('Short', h('input', { type: 'text', value: t.short, maxlength: 3, class: 'short', onchange: set('short') })),
-      field('Starts', h('input', { type: 'time', value: t.start, step: 300, onchange: (e) => { set('start')(e); rerender(); } })),
-      field('Ends', h('input', { type: 'time', value: t.end, step: 300, onchange: (e) => { set('end')(e); rerender(); } }))),
+      field('Starts', h('input', { type: 'time', value: t.start, step: 300, onchange: setTime('start') })),
+      field('Ends', h('input', { type: 'time', value: t.end, step: 300, onchange: setTime('end') }))),
     overnight(t) ? h('p', { class: 'ed-note' }, '↪ Ends the next morning (overnight).') : null,
     field('Usually at', locationChips(t.locationId, (id) => save((st) => (st.shiftTypes.find((x) => x.id === t.id).locationId = id)))),
     doneBar(del, 'Delete shift type'),
@@ -374,7 +375,10 @@ export function renderSetup(root) {
   const gapSelect = h('select', { onchange: (e) => save((st) => (st.settings.minGap = Number(e.target.value))) },
     gapOptions.map((m) => h('option', { value: m }, m ? fmtDur(m) : 'show all gaps')));
   gapSelect.value = String(gapOptions.includes(s.settings.minGap) ? s.settings.minGap : 30);
-  const timeInput = (key) => h('input', { type: 'time', value: s.settings[key], step: 900, onchange: (e) => save((st) => (st.settings[key] = e.target.value)) });
+  const timeInput = (key) => h('input', { type: 'time', value: s.settings[key], step: 900, onchange: (e) => {
+    if (!e.target.value) e.target.value = s.settings[key]; // cleared: keep the old time
+    else save((st) => (st.settings[key] = e.target.value));
+  } });
 
   const tabs = {
     shifts: () => [

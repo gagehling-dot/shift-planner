@@ -77,19 +77,23 @@ const openAddShift = (date) => { view.addShiftDate = view.addShiftDate === date 
 const findShift = (state, id) =>
   !id ? null : id.startsWith('auto-') ? autoNormal(state, id.slice(5)) : state.shifts.find((x) => x.id === id) || null;
 
-// Changes a shift. An automatic normal day becomes a stored shift for that day the first time it's changed.
+// Changes a shift and returns it. An automatic normal day becomes a stored shift for that day the
+// first time it's changed.
 function editShift(shift, fn) {
+  let out = shift;
   update((st) => {
     if (shift.auto) {
       const stored = { id: uid(), date: shift.date, typeId: shift.typeId, start: shift.start, end: shift.end, locationId: shift.locationId };
       fn(stored);
       st.shifts.push(stored);
       view.selectedShiftId = stored.id;
+      out = stored;
     } else {
       const x = st.shifts.find((y) => y.id === shift.id);
       if (x) fn(x);
     }
   });
+  return out;
 }
 
 function removeShift(shift) {
@@ -100,6 +104,8 @@ function removeShift(shift) {
   });
 }
 let rootEl = null;
+// The same #view box holds every page: only act on keys and taps while the week or day grid is showing.
+const onScreen = () => !!rootEl?.querySelector(':scope > .week');
 
 const pxFor = (min) => (min / 60) * PX_PER_HOUR;
 // Visible part of the day. With "hide night hours" on, only the free-time window is shown
@@ -189,7 +195,7 @@ const beginDrag = () => { dragActive = true; renderPending = false; };
 const endDrag = () => {
   dragActive = false;
   document.querySelectorAll('.week-grid.drag-active').forEach((g) => g.classList.remove('drag-active'));
-  if (renderPending) { renderPending = false; setTimeout(() => renderWeek(rootEl)); }
+  if (renderPending) { renderPending = false; setTimeout(() => onScreen() && renderWeek(rootEl)); }
 };
 
 // Lays a day out again with the dragged item at its new time, so the other events make room
@@ -290,7 +296,6 @@ const isDoubleTap = (id) => {
 };
 
 // Pointer down on an existing block: erase it, select it, move it, or resize it.
-// edge: 'top' | 'bottom' when the press started on one of the round touch handles.
 function blockPointer(e, body, el) {
   const block = getBlock(getState(), el.dataset.blockId);
   if (!block) return;
@@ -554,14 +559,14 @@ function onBodyDown(e) {
 }
 
 window.addEventListener('pointerdown', (e) => {
-  if (view.viewMenu && rootEl?.isConnected && !e.target.closest('.view-menu-wrap')) {
+  if (view.viewMenu && onScreen() && !e.target.closest('.view-menu-wrap')) {
     view.viewMenu = false;
     renderWeek(rootEl);
   }
 });
 
 window.addEventListener('keydown', (e) => {
-  if (!rootEl?.isConnected) return;
+  if (!onScreen() || document.querySelector('dialog[open]')) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if (view.selectedAllDay && !typing && (e.key === 'Delete' || e.key === 'Backspace')) {
     const id = view.selectedAllDay;
@@ -823,7 +828,7 @@ function gapEl(gap) {
 
 // Length chips: one tap sets how long the event is (it keeps its start).
 const LENGTHS = [[15, '15m'], [30, '30m'], [45, '45m'], [60, '1h'], [90, '1½h'], [120, '2h']];
-const REPEATS = [['day', 'Daily'], ['week', 'Weekly'], ['2weeks', '2 weeks'], ['month', 'Monthly']];
+const REPEATS = [['day', 'Daily'], ['week', 'Weekly'], ['2weeks', '2 weeks'], ['month', 'Monthly'], ['year', 'Yearly']];
 
 function blockToolbar(b, dayIndex) {
   const s = getState();
@@ -843,8 +848,16 @@ function blockToolbar(b, dayIndex) {
   };
   const series = s.blocks.find((x) => x.id === seriesIdOf(b.id));
   const every = series?.repeat?.every || '';
-  const setRepeat = (v) => editBlock(b.id, (x) => {
+  const setRepeat = (v) => (!v && b.seriesId ? stopRepeatHere() : editBlock(b.id, (x) => {
     if (!v) { delete x.repeat; delete x.skip; } else x.repeat = { every: v, until: x.repeat?.until || '' };
+  }));
+  // Switched off from a later date: earlier dates stay, this one becomes a single event, later ones go.
+  const stopRepeatHere = () => update((st) => {
+    const x = st.blocks.find((y) => y.id === b.seriesId);
+    x.repeat.until = iso(addDays(parse(b.date), -1));
+    const { repeat, skip, seriesId, icsUid, ...single } = b;
+    view.selectedId = uid();
+    st.blocks.push({ ...single, id: view.selectedId });
   });
   const timeCtl = (label, which, value) =>
     h('div', { class: 'tb-time' },
@@ -902,7 +915,7 @@ function blockToolbar(b, dayIndex) {
     // One line: Start, End, then the Repeat switch.
     h('div', { class: 'tb-row tb-time-row' },
       timeCtl('Start', 'start', st), timeCtl('End', 'end', en),
-      linkedTask ? null : h('button', { class: 'tb-switch', role: 'switch', 'aria-checked': String(!!every), title: every ? 'Repeats · tap to make it a one-off' : 'Repeat this event', onclick: () => setRepeat(every ? '' : 'week') },
+      linkedTask ? null : h('button', { class: 'tb-switch', role: 'switch', 'aria-checked': String(!!every), title: every ? 'Repeats · tap to stop repeating from this date on' : 'Repeat this event', onclick: () => setRepeat(every ? '' : 'week') },
         h('span', { class: `switch ${every ? 'on' : ''}` }), '↻')),
     h('div', { class: 'tb-row tb-lengths' },
       h('span', { class: 'tb-label' }, 'Length'),
@@ -950,6 +963,7 @@ const timeButtons = (label, value, onNudge) =>
 function shiftToolbar(x, dayIndex) {
   const s = getState();
   const t = shiftType(x.typeId);
+  let remShift = x; // the reminder window stays open, and a normal day is stored at its first change
   const st = toMin(x.start);
   const en = toMin(x.end) <= st ? toMin(x.end) + 1440 : toMin(x.end); // night shifts end the next day
   const nudgeStart = (d) => editShift(x, (y) => (y.start = fromMin(clamp(st + d, 0, en - SNAP))));
@@ -971,7 +985,7 @@ function shiftToolbar(x, dayIndex) {
         onclick: () => editShift(x, (y) => (y.locationId = l.id)),
       }, l.name))),
     h('div', { class: 'tb-row' }, timeButtons('Start', st, nudgeStart), timeButtons('End', en, nudgeEnd),
-      reminderButton(x.reminders, (list) => editShift(x, (y) => (y.reminders = list)))),
+      reminderButton(x.reminders, (list) => { remShift = editShift(remShift, (y) => (y.reminders = list)); })),
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'spacer' }),
       x.auto ? h('button', { class: 'tb-btn wide', title: 'Take this day as vacation', onclick: () => { view.selectedShiftId = null; update((st) => { if (!st.vacation.includes(x.date)) st.vacation.push(x.date); }); } }, '🌴 Urlaub') : null,
