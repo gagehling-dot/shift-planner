@@ -18,6 +18,7 @@ import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifySta
 import { shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
 import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
 import { googleReminders } from './reminders.js';
+import { readRule } from './rrule.js';
 
 const BASE = 'https://www.googleapis.com/calendar/v3';
 const TZ = 'Europe/Berlin';
@@ -179,12 +180,13 @@ async function remoteEvents(calId) {
   const timeMin = new Date(`${days[0]}T00:00:00`).toISOString();
   const timeMax = new Date(`${nextDay(days[days.length - 1])}T00:00:00`).toISOString();
   const found = new Map();
+  found.cancelled = []; // single dates removed from a repeating event
   let page = '';
   do {
-    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,status,summary,location,description,start,end,colorId,recurrence,reminders,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
+    const r = await call(`${BASE}/calendars/${encodeURIComponent(calId)}/events?maxResults=2500&showDeleted=false&timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&fields=items(id,status,summary,location,description,start,end,colorId,recurrence,recurringEventId,originalStartTime,reminders,extendedProperties),nextPageToken${page ? `&pageToken=${page}` : ''}`);
     if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
     const j = await r.json();
-    for (const it of j.items || []) if (it.status !== 'cancelled') found.set(it.id, it);
+    for (const it of j.items || []) if (it.status !== 'cancelled') found.set(it.id, it); else found.cancelled.push(it);
     page = j.nextPageToken || '';
   } while (page);
   return found;
@@ -238,16 +240,19 @@ export function guessCategory(st, g) {
   return { typeId: fallback?.id || '' };
 }
 
-function repeatFrom(g) {
-  const rule = (g.recurrence || []).find((x) => x.startsWith('RRULE:'));
-  if (!rule) return null;
-  const p = Object.fromEntries(rule.slice(6).split(';').map((kv) => kv.split('=')));
-  const n = Number(p.INTERVAL || 1);
-  const every = p.FREQ === 'DAILY' && n === 1 ? 'day' : p.FREQ === 'WEEKLY' && n === 1 ? 'week' : p.FREQ === 'WEEKLY' && n === 2 ? '2weeks' : p.FREQ === 'MONTHLY' && n === 1 ? 'month' : null;
-  if (!every) return null;
-  const until = p.UNTIL ? `${p.UNTIL.slice(0, 4)}-${p.UNTIL.slice(4, 6)}-${p.UNTIL.slice(6, 8)}` : '';
-  return { every, until };
+// A repeating event made in Google → the planner series it becomes, or null if the planner can't
+// hold it (all-day repeats, repeating shifts, rules like "2nd Tuesday").
+function seriesFrom(st, g) {
+  const lines = g.recurrence || [];
+  const rules = lines.filter((x) => x.startsWith('RRULE:'));
+  if (g.start?.date || rules.length !== 1 || lines.some((x) => x.startsWith('RDATE')) || matchShiftType(st, (g.summary || '').trim())) return null;
+  return readRule(rules[0].slice(6), edge(g.start).date);
 }
+// Dates taken out of a repeat inside the event itself (EXDATE lines).
+const exDates = (g) => (g.recurrence || []).filter((x) => x.startsWith('EXDATE'))
+  .flatMap((x) => x.slice(x.indexOf(':') + 1).split(','))
+  .map((v) => v.replace(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?$/, (_, y, m, d, hh, mi, ss, z) => (hh ? `${y}-${m}-${d}T${hh}:${mi}:${ss}${z}` : `${y}-${m}-${d}`)))
+  .map((v) => edge(v.includes('T') ? { dateTime: v } : { date: v }).date);
 
 // Start/end as planner times. Events stay within their first day (except shifts, which may run overnight).
 function times(g, shift = false) {
@@ -258,7 +263,9 @@ function times(g, shift = false) {
 }
 
 // A brand-new event made in Google Calendar (by you or Claude).
-function importNew(st, g) {
+// id: fixed for events straight from Google, so an interrupted run doesn't add them twice.
+// skip: dates of a repeating event that were changed or removed.
+function importNew(st, g, id = uid(), skip = []) {
   const title = (g.summary || '').trim();
   if (g.start?.date) {
     const start = g.start.date;
@@ -272,24 +279,27 @@ function importNew(st, g) {
       return;
     }
     const cat = g.colorId ? guessCategory(st, g).typeId : '';
-    st.allDay.push({ id: uid(), title: title || 'Untitled', start, end: end < start ? start : end, typeId: cat });
+    st.allDay.push({ id, title: title || 'Untitled', start, end: end < start ? start : end, typeId: cat });
     return;
   }
   const type = matchShiftType(st, title);
   if (type) {
     const t = times(g, true);
     const rem = remindersFrom(g);
-    st.shifts.push({ id: uid(), date: t.date, typeId: type.id, start: t.start, end: t.end, locationId: matchLocation(st, g.location) ?? type.locationId ?? '', ...(rem ? { reminders: rem } : {}) });
+    st.shifts.push({ id, date: t.date, typeId: type.id, start: t.start, end: t.end, locationId: matchLocation(st, g.location) ?? type.locationId ?? '', ...(rem ? { reminders: rem } : {}) });
     return;
   }
   const t = times(g);
   const { typeId, activity } = guessCategory(st, g);
-  const repeat = repeatFrom(g);
-  st.blocks.push({
-    id: uid(), date: t.date, typeId, activityId: activity?.id || '', title: activity?.name || '', note: activity ? '' : title,
-    start: t.start, end: t.end, place: g.location || '', info: g.description || '', ...(repeat ? { repeat } : {}),
+  const item = {
+    id, date: t.date, typeId, activityId: activity?.id || '', title: activity?.name || '', note: activity ? '' : title,
+    start: t.start, end: t.end, place: g.location || '', info: g.description || '',
     ...(remindersFrom(g) ? { reminders: remindersFrom(g) } : {}),
-  });
+  };
+  const series = g.recurrence ? seriesFrom(st, g) : null;
+  if (!series) return st.blocks.push(item);
+  // Mon/Wed/Fri becomes one weekly series per weekday.
+  series.forEach((x, i) => st.blocks.push({ ...item, id: i ? `${id}-${i}` : id, ...x, ...(skip.length ? { skip: [...skip] } : {}) }));
 }
 
 const [kindOf, idOf] = [(key) => key.slice(0, 1), (key) => key.slice(2)];
@@ -399,14 +409,29 @@ function pullChanges(remote, synced) {
       if (norm(m.b) === last) deletes.push(m.key); // untouched here, gone in Google
       continue;
     }
-    if (norm(g) !== last) ops.push((st) => applyChange(st, m.key, g)); // edited in Google (wins over an edit here)
+    // Edited in Google: wins over an edit here. What this app wrote itself (a copy that was cut off
+    // before the bookkeeping) or what's already the same here is not an edit.
+    const now = norm(g);
+    if (now !== last && now !== g.extendedProperties?.private?.n && now !== norm(m.b)) ops.push((st) => applyChange(st, m.key, g));
   }
+  // Changed or removed dates of repeating events made in Google, by the event they belong to.
+  const exceptions = new Map();
+  for (const g of [...remote.values(), ...(remote.cancelled || [])]) {
+    if (!g.recurringEventId) continue;
+    exceptions.set(g.recurringEventId, [...(exceptions.get(g.recurringEventId) || []), edge(g.originalStartTime).date]);
+  }
+  const have = new Set([...s.blocks, ...s.shifts, ...s.allDay].map((x) => x.id));
   for (const [id, g] of remote) {
     if (id.startsWith('sp') && hexToKey(id).match(/^[sbavht]:/)) {
       if (edge(g.start).date < first) keep.add(id); // started before the window: leave alone
       continue;
     }
-    ops.push((st) => importNew(st, g)); // made in Google: becomes a planner item, and Google gets the planner's copy
+    // Repeats the planner can't hold stay in Google as they are (importing would lose the rest).
+    const whole = g.recurringEventId ? remote.get(g.recurringEventId) : g;
+    if (whole?.recurrence && !seriesFrom(s, whole)) { keep.add(id); continue; }
+    if (have.has(`g-${id}`)) continue; // already taken in by a run that was cut off; the original goes now
+    // Made in Google: becomes a planner item, and Google gets the planner's copy.
+    ops.push((st) => importNew(st, g, `g-${id}`, [...exDates(g), ...(exceptions.get(id) || [])]));
   }
   // Safety: a mass disappearance (calendar emptied, wrong account…) is not applied.
   if (deletes.length > 15 && deletes.length > Object.keys(synced).length / 3) deletes.length = 0;
@@ -447,7 +472,8 @@ async function pool(tasks, size = 4) {
 
 const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
   const h = hash(JSON.stringify(body));
-  return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h } }, h }];
+  // n: what this app wrote, to tell its own writes from edits made in Google.
+  return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h, n: norm(body) } }, h }];
 }));
 
 // Two-way: first take in what changed in Google, then make Google match the planner.

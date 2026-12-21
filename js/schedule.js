@@ -33,7 +33,7 @@ export function vacationUsed(state, year) {
 const dayDiff = (a, b) => Math.round((parse(b) - parse(a)) / 86400000);
 
 // Does a repeating block happen on this date?
-function occursOn(b, dateStr) {
+export function occursOn(b, dateStr) {
   if (dateStr === b.date) return !(b.skip || []).includes(dateStr);
   if (!b.repeat || dateStr < b.date) return false;
   if (b.repeat.until && dateStr > b.repeat.until) return false;
@@ -44,6 +44,7 @@ function occursOn(b, dateStr) {
     case 'week': return n % 7 === 0;
     case '2weeks': return n % 14 === 0;
     case 'month': return dateStr.slice(8) === b.date.slice(8);
+    case 'year': return dateStr.slice(5) === b.date.slice(5);
     default: return false;
   }
 }

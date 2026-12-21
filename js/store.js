@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 8,
+    version: 9,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -79,7 +79,7 @@ function defaults() {
     // reminders (shifts, events, tasks): [{ min: minutes before } | { at: 'HH:MM' that day }]; see reminders.js
     // end <= start means the shift runs past midnight into the next day.
     shifts: [],
-    // { id, date, typeId, title, start, end, repeat?: { every: 'day'|'week'|'2weeks'|'month', until: '' }, skip?: ['YYYY-MM-DD'] }
+    // { id, date, typeId, title, start, end, repeat?: { every: 'day'|'week'|'2weeks'|'month'|'year', until: '' }, skip?: ['YYYY-MM-DD'] }
     // A block with `repeat` is a series: it shows on every matching date from `date` on, except `skip`.
     // Optional: place, info, taskId, reminders, icsUid (UID from an imported calendar file, to skip it next time).
     blocks: [],
@@ -158,6 +158,9 @@ function migrate(s) {
     s.version = 7;
   }
   if (s.version < 8) s.version = 8; // v8: optional reminders on shifts, events and tasks (nothing to convert)
+  if (s.version < 9) s.version = 9; // v9: events can repeat yearly (nothing to convert)
+  if (!s.settings.freeStart) s.settings.freeStart = '07:00'; // could be cleared by mistake before
+  if (!s.settings.freeEnd) s.settings.freeEnd = '23:00';
   if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
   if (!Array.isArray(s.tasks)) s.tasks = [];
   if (!Array.isArray(s.allDay)) s.allDay = [];
@@ -179,7 +182,8 @@ export const getState = () => state;
 const changeListeners = new Set();
 export function update(fn, { quiet = false, fromSync = false } = {}) {
   fn(state);
-  if (!fromSync) state.updatedAt = Date.now(); // when this device last edited anything
+  // When this device last edited anything; always later than before, even if a device's clock is off.
+  if (!fromSync) state.updatedAt = Math.max(Date.now(), (state.updatedAt || 0) + 1);
   localStorage.setItem(KEY, JSON.stringify(state));
   if (!quiet) listeners.forEach((l) => l(state));
   if (!fromSync) changeListeners.forEach((l) => l(state));

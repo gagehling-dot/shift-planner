@@ -1,10 +1,11 @@
 // Import events from a calendar file (.ics), e.g. exported from Outlook, Apple or Google Calendar.
 // Timed events become planner events, all-day ones all-day events. Simple repeats (daily,
-// weekly, every 2 weeks, monthly) stay repeats; other repeat rules import only the first date.
+// weekly, every 2 weeks, monthly, yearly) stay repeats; other repeat rules import only the first date.
 // Each imported item remembers its calendar UID, so importing the same file again adds nothing new.
 import { getState, update, uid, blockType } from './store.js';
 import { addDays, iso, parse, today, fmtDay, fmtDayNum } from './dates.js';
 import { guessCategory } from './gcal.js';
+import { readRule } from './rrule.js';
 import { h } from './ui.js';
 
 const TZ = 'Europe/Berlin';
@@ -56,26 +57,11 @@ function readTime(value, params) {
   return { ...inBerlin(utc), allDay: false };
 }
 
-const ymd = (v) => `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
-
-// RRULE → the planner's repeat, or null with a note when it can't be kept.
+// RRULE → the planner's repeat, or a note when it can't be kept as one series.
 function readRepeat(rule, start) {
-  const p = Object.fromEntries(rule.split(';').map((kv) => kv.split('=')));
-  const n = Number(p.INTERVAL || 1);
-  const multiDay = p.BYDAY && p.BYDAY.split(',').length > 1;
-  const every = multiDay || p.BYSETPOS || (p.FREQ === 'MONTHLY' && p.BYDAY) ? null
-    : p.FREQ === 'DAILY' && n === 1 ? 'day' : p.FREQ === 'WEEKLY' && n === 1 ? 'week'
-      : p.FREQ === 'WEEKLY' && n === 2 ? '2weeks' : p.FREQ === 'MONTHLY' && n === 1 ? 'month' : null;
-  if (!every) return { repeat: null, lost: true };
-  let until = p.UNTIL ? ymd(p.UNTIL) : '';
-  if (!until && p.COUNT) {
-    const c = Number(p.COUNT) - 1;
-    const d = parse(start);
-    if (every === 'month') d.setMonth(d.getMonth() + c);
-    else d.setDate(d.getDate() + c * (every === 'day' ? 1 : every === 'week' ? 7 : 14));
-    until = iso(d);
-  }
-  return { repeat: { every, until }, lost: false };
+  const series = readRule(rule, start);
+  const ok = series?.length === 1 && series[0].date === start;
+  return ok ? { repeat: series[0].repeat, lost: false } : { repeat: null, lost: true };
 }
 
 /** Reads the events in an .ics file. Returns planner-ready items (not yet saved). */
@@ -232,7 +218,7 @@ function showPreview(items, fileName) {
         h('div', { class: 'ics-main' },
           h('div', { class: 'ics-title' }, it.title),
           h('div', { class: 'muted small' }, when(it),
-            it.repeat ? ` · repeats every ${{ day: 'day', week: 'week', '2weeks': '2 weeks', month: 'month' }[it.repeat.every]}` : '',
+            it.repeat ? ` · repeats every ${{ day: 'day', week: 'week', '2weeks': '2 weeks', month: 'month', year: 'year' }[it.repeat.every]}` : '',
             it.repeatLost ? ' · repeats (only this date)' : '',
             it.place ? ` · 📍 ${it.place}` : '')),
         cat);
