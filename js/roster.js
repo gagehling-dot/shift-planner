@@ -10,6 +10,7 @@ import { showWeekOf, dueReminders } from './week.js';
 import { isPhone } from './phone.js';
 import { addDays, fmtMonth, iso, parse, startOfWeek, today, toMin, fmtDur, isWeekend } from './dates.js';
 import { h } from './ui.js';
+import { undoPoint } from './undo.js';
 
 const view = {
   month: new Date(today().getFullYear(), today().getMonth(), 1),
@@ -73,6 +74,8 @@ function startPaint(e) {
     : view.typeId === HOME ? isHomeOffice(st, date)
     : st.shifts.some((x) => x.date === date && x.typeId === view.typeId);
   paint = { mode: view.eraser ? 'erase' : has ? 'remove' : 'add', visited: new Set() };
+  const before = JSON.stringify([st.shifts, st.daysOff, st.vacation, st.homeOffice]);
+  const offerUndo = paint.mode === 'add' ? null : undoPoint();
   applyPaint(date);
 
   // Fill every day between the last painted day and the one under the pointer,
@@ -90,6 +93,9 @@ function startPaint(e) {
     last = target;
   };
   const end = () => {
+    const n = paint?.visited.size || 0;
+    const now = getState();
+    if (offerUndo && JSON.stringify([now.shifts, now.daysOff, now.vacation, now.homeOffice]) !== before) offerUndo(`Cleared ${n} day${n === 1 ? '' : 's'}`);
     paint = null;
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', end);

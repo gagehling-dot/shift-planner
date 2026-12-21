@@ -8,17 +8,17 @@ import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, 
 import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal } from './gcal.js';
 import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
 import { importIcsFile } from './ics.js';
+import { removeWithUndo as removeAndOfferUndo } from './undo.js';
 
 // Preset shades: locations stay in one blue-grey family; categories get clear, distinct colours.
 const LOCATION_SHADES = ['#34425e', '#4f6a8f', '#7385a3', '#3e5c6e', '#5a5c82', '#94a3b8'];
 const CATEGORY_COLORS = ['#475f8a', '#16a34a', '#db2777', '#ea580c', '#7c3aed', '#0891b2', '#ca8a04', '#64748b'];
 
-// Which row is open for editing ('shift:<id>', 'loc:<id>', 'cat:<id>'), and the undo note.
-const ui = { open: null, undo: null, tab: 'shifts' };
+// Which row is open for editing ('shift:<id>', 'loc:<id>', 'cat:<id>').
+const ui = { open: null, tab: 'shifts' };
 const WEEKDAYS = [[1, 'Mo'], [2, 'Tu'], [3, 'We'], [4, 'Th'], [5, 'Fr'], [6, 'Sa'], [0, 'Su']];
 const TABS = [['shifts', 'Shifts'], ['categories', 'Categories'], ['week', 'Week view'], ['backup', 'Sync']];
 let rootEl = null;
-let undoTimer = null;
 
 // Lets other views link straight to a tab (e.g. the week's "Edit…" activities link).
 export const openSettingsTab = (tab) => { ui.tab = tab; ui.open = null; };
@@ -143,14 +143,7 @@ const save = (fn) => { update(fn); flashSaved(); };
 const saveQuiet = (fn) => { update(fn, { quiet: true }); flashSaved(); };
 
 // Delete with an Undo note instead of an "Are you sure?" question.
-function removeWithUndo(label, fn) {
-  const snapshot = JSON.parse(JSON.stringify(getState()));
-  ui.open = null;
-  ui.undo = { label, snapshot };
-  clearTimeout(undoTimer);
-  undoTimer = setTimeout(() => { ui.undo = null; rerender(); }, 7000);
-  save(fn);
-}
+const removeWithUndo = (label, fn) => { ui.open = null; removeAndOfferUndo(label, fn); };
 
 const toggleOpen = (key) => { ui.open = ui.open === key ? null : key; rerender(); };
 const durationOf = (t) => { const d = (toMin(t.end) - toMin(t.start) + 1440) % 1440; return d || 1440; };
@@ -487,10 +480,6 @@ export function renderSetup(root) {
           onclick: () => { ui.tab = id; ui.open = null; rerender(); },
         }, label))),
       tabs[ui.tab](),
-      ui.undo ? h('div', { class: 'undo-toast' },
-        h('span', {}, ui.undo.label),
-        h('button', { class: 'link-btn', onclick: () => { const snap = ui.undo.snapshot; ui.undo = null; clearTimeout(undoTimer); replaceAll(snap); } }, 'Undo'),
-        h('button', { class: 'icon-btn', title: 'Dismiss', onclick: () => { ui.undo = null; rerender(); } }, '✕')) : null,
       h('div', { class: 'saved-flag', 'aria-live': 'polite' }, 'Saved ✓')
     )
   );

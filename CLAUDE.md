@@ -34,6 +34,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
 - `js/reminders.js` – 🔔 button + reminder window; reminders reach the phone as Google Calendar alerts (no server).
+- `js/undo.js` – "Deleted … · Undo" note. Every delete the user makes goes through `removeWithUndo()` (or `undoPoint()`).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.

@@ -575,6 +575,9 @@ button.task-due.none { color: #a3aaa4; }
   display: flex; align-items: center; gap: .8rem; background: var(--ink); color: #fff;
   border-radius: 10px; padding: .55rem .6rem .55rem 1rem; box-shadow: 0 10px 28px rgb(47 54 51 / .3); font-size: .9rem;
 }
+.undo-toast { max-width: calc(100vw - 2rem); }
+.undo-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.phone .undo-toast { bottom: calc(134px + env(safe-area-inset-bottom)); } /* above the tabs and the + button */
 .undo-toast .link-btn { color: #bcd3c4; font-weight: 600; }
 .undo-toast .icon-btn { color: #a3aaa4; }
 .undo-toast .icon-btn:hover { background: rgb(255 255 255 / .1); color: #fff; }

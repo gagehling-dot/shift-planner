@@ -4,6 +4,7 @@ import { getState, update, uid, blockType } from './store.js';
 import { fmtDur, parse, iso, today, addDays, toMin, fromMin } from './dates.js';
 import { h } from './ui.js';
 import { reminderButton } from './reminders.js';
+import { removeWithUndo } from './undo.js';
 
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const panel = { showDone: false };
@@ -155,7 +156,7 @@ export function taskDialog(task, { onPlace, title: preset = '' } = {}) {
   return dlg;
 }
 
-const removeTask = (t) => update((st) => {
+const removeTask = (t) => removeWithUndo(`Deleted ${t.title}`, (st) => {
   st.tasks = st.tasks.filter((x) => x.id !== t.id);
   st.blocks.forEach((b) => { if (b.taskId === t.id) delete b.taskId; });
   if (t.gid) st.tasksGone = [...(st.tasksGone || []), t.gid]; // delete it in Google Tasks too

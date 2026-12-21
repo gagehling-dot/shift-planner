@@ -12,6 +12,7 @@ import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
 import { isPhone, isLandscape } from './phone.js';
 import { reminderButton, remLabel } from './reminders.js';
+import { removeWithUndo } from './undo.js';
 
 // Both come from Settings → Week view and are refreshed on every render.
 export const DENSITY = { compact: 32, normal: 44, roomy: 60 }; // pixels per hour
@@ -62,14 +63,14 @@ function detachOccurrence(st, occ, changes) {
 // Deletes one event; for a repeating one just this date.
 function removeOccurrence(b) {
   if (view.selectedId === b.id) view.selectedId = null;
-  update((st) => {
+  removeWithUndo(`Deleted ${blockLabel(b)}${isRepeating(b) ? ` on ${fmtDay(parse(b.date))} ${fmtDayNum(parse(b.date))}` : ''}`, (st) => {
     if (isRepeating(b)) {
       const series = st.blocks.find((x) => x.id === seriesIdOf(b.id));
       if (series) series.skip = [...(series.skip || []), b.date];
     } else st.blocks = st.blocks.filter((x) => x.id !== b.id);
   });
 }
-const removeSeries = (b) => { view.selectedId = null; update((st) => (st.blocks = st.blocks.filter((x) => x.id !== seriesIdOf(b.id)))); };
+const removeSeries = (b) => { view.selectedId = null; removeWithUndo(`Deleted every ${blockLabel(b)}`, (st) => (st.blocks = st.blocks.filter((x) => x.id !== seriesIdOf(b.id)))); };
 const selectBlock = (id) => { if (id !== view.selectedId) view.moreFor = null; view.selectedId = id; view.selectedShiftId = null; view.addShiftDate = null; view.selectedAllDay = null; renderWeek(rootEl); };
 const selectShift = (id) => { view.selectedShiftId = id; view.selectedId = null; view.addShiftDate = null; view.selectedAllDay = null; renderWeek(rootEl); };
 const openAddShift = (date) => { view.addShiftDate = view.addShiftDate === date ? null : date; view.selectedId = null; view.selectedShiftId = null; view.selectedAllDay = null; renderWeek(rootEl); };
@@ -98,7 +99,8 @@ function editShift(shift, fn) {
 
 function removeShift(shift) {
   view.selectedShiftId = null;
-  update((st) => {
+  const day = `${fmtDay(parse(shift.date))} ${fmtDayNum(parse(shift.date))}`;
+  removeWithUndo(shift.auto ? `Marked ${day} off` : `Deleted ${shiftType(shift.typeId).name} on ${day}`, (st) => {
     if (shift.auto) { if (!st.daysOff.includes(shift.date)) st.daysOff.push(shift.date); }
     else st.shifts = st.shifts.filter((x) => x.id !== shift.id);
   });
@@ -569,9 +571,7 @@ window.addEventListener('keydown', (e) => {
   if (!onScreen() || document.querySelector('dialog[open]')) return;
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if (view.selectedAllDay && !typing && (e.key === 'Delete' || e.key === 'Backspace')) {
-    const id = view.selectedAllDay;
-    view.selectedAllDay = null;
-    update((st) => (st.allDay = st.allDay.filter((x) => x.id !== id)));
+    removeAllDay(view.selectedAllDay);
     return;
   }
   if (view.selectedId && !typing && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -625,6 +625,11 @@ function addShiftToolbar(date, dayIndex) {
 // tap a bar to edit its name, category and dates.
 
 const allDayColor = (e) => (e.typeId ? blockType(e.typeId).color : '#64748b');
+const removeAllDay = (id) => {
+  view.selectedAllDay = null;
+  const e = getState().allDay.find((x) => x.id === id);
+  if (e) removeWithUndo(`Deleted ${e.title || 'Untitled'}`, (st) => (st.allDay = st.allDay.filter((x) => x.id !== id)));
+};
 const editAllDay = (id, fn) => update((st) => { const e = st.allDay.find((x) => x.id === id); if (e) fn(e); });
 
 function allDayPointer(e) {
@@ -696,7 +701,7 @@ function allDayToolbar(ev, startIndex, n = 7) {
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'muted small' }, 'All-day events don’t take away free time.'),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'tb-btn wide danger', onclick: () => { view.selectedAllDay = null; update((st) => (st.allDay = st.allDay.filter((x) => x.id !== ev.id))); } }, 'Delete'),
+      h('button', { class: 'tb-btn wide danger', onclick: () => removeAllDay(ev.id) }, 'Delete'),
       h('button', { class: 'tb-btn', title: 'Close (Esc)', onclick: () => selectBlock(null) }, '✕'))
   );
 }
