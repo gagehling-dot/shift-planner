@@ -601,7 +601,8 @@ function addShiftToolbar(date, dayIndex) {
     update((st) => st.shifts.push({ id, date, typeId: t.id, start: t.start, end: t.end, locationId: t.locationId || '' }));
   };
   return toolbarShell(toMin(s.settings.freeStart), dayIndex, '#475569',
-    h('div', { class: 'tb-row' }, h('strong', {}, `Add a shift · ${fmtDay(parse(date))} ${fmtDayNum(parse(date))}`)),
+    h('div', { class: 'tb-row' }, h('strong', {}, `Add a shift · ${fmtDay(parse(date))} ${fmtDayNum(parse(date))}`),
+      berlinHoliday(date) ? h('span', { class: 'tag holiday' }, berlinHoliday(date)) : null),
     h('div', { class: 'tb-row' },
       s.shiftTypes.map((t) => h('button', {
         class: 'tb-chip shift-chip-btn', style: { '--c': locationColor(t.locationId) },
@@ -612,7 +613,9 @@ function addShiftToolbar(date, dayIndex) {
       h('button', {
         class: `tb-chip ${isHomeOffice(s, date) ? 'active' : ''}`, style: { '--c': '#b08d57' }, title: 'Mark this day as home office (the shift stays)',
         onclick: () => update((st) => toggleHomeOffice(st, date)),
-      }, isHomeOffice(s, date) ? '🏠 Home office ✓' : '🏠 Home office')),
+      }, isHomeOffice(s, date) ? '🏠 Home office ✓' : '🏠 Home office'),
+      isLandscape() ? h('button', { class: 'tb-chip', style: { '--c': '#64748b' }, onclick: () => { view.addShiftDate = null; addAllDay(date, date); } }, '+ All-day event') : null,
+      isLandscape() && isDayOff(s, date) ? h('button', { class: 'tb-chip', style: { '--c': '#64748b' }, onclick: () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== date); st.vacation = st.vacation.filter((x) => x !== date); }) }, isVacation(s, date) ? '↺ Remove Urlaub' : '↺ Undo day off') : null),
     h('div', { class: 'tb-row tb-actions' },
       h('span', { class: 'muted' }, 'You can change location and times afterwards.'),
       h('span', { class: 'spacer' }),
@@ -631,6 +634,13 @@ const removeAllDay = (id) => {
   if (e) removeWithUndo(`Deleted ${e.title || 'Untitled'}`, (st) => (st.allDay = st.allDay.filter((x) => x.id !== id)));
 };
 const editAllDay = (id, fn) => update((st) => { const e = st.allDay.find((x) => x.id === id); if (e) fn(e); });
+
+function addAllDay(start, end) {
+  const id = uid();
+  view.selectedAllDay = id;
+  view.focusAllDay = true;
+  update((st) => st.allDay.push({ id, title: '', start, end, typeId: '' }));
+}
 
 function allDayPointer(e) {
   if (e.button !== 0) return;
@@ -661,10 +671,7 @@ function allDayPointer(e) {
     },
     (ev) => {
       if (ev.type === 'pointercancel') return renderWeek(rootEl);
-      const id = uid();
-      view.selectedAllDay = id;
-      view.focusAllDay = true;
-      update((st) => st.allDay.push({ id, title: '', start: a < b ? a : b, end: a < b ? b : a, typeId: '' }));
+      addAllDay(a < b ? a : b, a < b ? b : a);
     }
   );
 }
@@ -712,7 +719,9 @@ export function dueReminders(s, ds) {
     .sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 
-function allDayStrip(s, days) {
+// Sideways phone: no empty row, and no strip at all without events (the day's + adds one there).
+// keep: always draw it, so the swipe preview lines up.
+function allDayStrip(s, days, keep = false) {
   const keys = days.map(iso);
   const first = keys[0];
   const last = keys[keys.length - 1];
@@ -728,7 +737,8 @@ function allDayStrip(s, days) {
     laneEnds[lane] = b;
     return { e, a, b, lane };
   });
-  const rows = laneEnds.length + 1; // always one empty row to add another
+  if (isLandscape() && !evs.length && !keep) return null;
+  const rows = isLandscape() ? Math.max(1, laneEnds.length) : laneEnds.length + 1; // one empty row to add another
   const selected = placed.find((p) => p.e.id === view.selectedAllDay);
   return h('div', { class: 'allday', style: { gridTemplateRows: `repeat(${rows}, 22px)`, gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }, onpointerdown: allDayPointer },
     keys.map((k, i) => h('div', { class: 'ad-hit', dataset: { date: k }, title: 'Tap or drag across days to add an all-day event', style: { gridColumn: `${i + 1}`, gridRow: `1 / span ${rows}` } })),
@@ -1140,6 +1150,7 @@ function renderWeek(root) {
     h('h2', { class: 'toolbar-title' }, mode === 'day' ? dayTitle : fmtWeekRange(ws)),
     h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
     h('button', { class: 'btn', onclick: goToday }, 'Today'),
+    h('span', { class: 'land-free muted small' }), // filled in once the free time is known
     h('span', { class: 'spacer' }),
     mode === 'day' ? h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3, 5].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))) : null,
@@ -1193,16 +1204,23 @@ function renderWeek(root) {
     const off = isDayOff(s, ds);
     const reminders = dueReminders(s, ds);
 
-    const header = h('div', { class: `day-head ${ds === now ? 'today' : ''} ${isWeekend(d) ? 'weekend' : ''}` },
-      h('div', { class: 'day-name' }, fmtDay(d), ' ', h('strong', {}, fmtDayNum(d))),
+    // Sideways week: narrow days, so marks are just symbols and a tap anywhere on the header opens the + menu.
+    const slim = land && mode === 'week';
+    const undoOff = () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== ds); st.vacation = st.vacation.filter((x) => x !== ds); });
+    const marked = off || holiday || reminders.length || isHomeOffice(s, ds);
+    const header = h('div', {
+      class: `day-head ${ds === now ? 'today' : ''} ${isWeekend(d) ? 'weekend' : ''}`,
+      onclick: slim ? (e) => { if (!e.target.closest('a, button')) openAddShift(ds); } : null,
+    },
+      h('div', { class: 'day-name' }, fmtDay(d), ' ', h('strong', {}, land && mode === 'week' ? String(d.getDate()) : fmtDayNum(d))),
       h('div', { class: 'day-tags' },
         h('span', { class: 'day-free' }, free ? `${fmtDur(free)} free` : 'no free time'),
-        off && isVacation(s, ds) ? h('span', { class: 'tag vacation', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'tag off', title: 'Marked off' }, 'Off') : null,
+        off && isVacation(s, ds) ? h('span', { class: 'tag vacation', title: 'Urlaub' }, slim ? '🌴' : '🌴 Urlaub') : off ? h('span', { class: 'tag off', title: 'Marked off' }, 'Off') : null,
         isHomeOffice(s, ds) ? h('span', { class: 'tag home', title: 'Home office' }, '🏠') : null,
-        holiday ? h('span', { class: 'tag holiday', title: holiday }, holiday) : null,
+        holiday ? h('span', { class: 'tag holiday', title: holiday }, slim ? '★' : holiday) : null,
         reminders.length ? h('a', { class: 'tag rem', href: '#tasks', title: `Due this day:\n${reminders.map((t) => `${t.time ? t.time + ' ' : ''}${t.title}`).join('\n')}` }, `☑ ${reminders.length}`) : null,
-        off ? h('button', { class: 'add-shift', title: 'Undo day off', onclick: () => update((st) => { st.daysOff = st.daysOff.filter((x) => x !== ds); st.vacation = st.vacation.filter((x) => x !== ds); }) }, '↺') : null,
-        h('button', { class: `add-shift ${view.addShiftDate === ds ? 'active' : ''}`, title: 'Add a shift on this day', onclick: () => openAddShift(ds) }, '+')
+        off && !slim ? h('button', { class: 'add-shift', title: 'Undo day off', onclick: undoOff }, '↺') : null,
+        slim && marked ? null : h('button', { class: `add-shift ${view.addShiftDate === ds ? 'active' : ''}`, title: 'Add a shift on this day', onclick: () => openAddShift(ds) }, '+')
       )
     );
 
@@ -1224,6 +1242,7 @@ function renderWeek(root) {
     return { header, body };
   };
   const cols = days.map((d) => makeCol(d));
+  if (land) toolbar.querySelector('.land-free').textContent = `${fmtDur(weekFree)} free`;
 
   const firstHour = Math.ceil(range.start / 60);
   const hours = h('div', { class: 'hours', style: { height: `${pxFor(range.end - range.start)}px` } },
@@ -1232,12 +1251,13 @@ function renderWeek(root) {
       .map((hr) => h('div', { class: 'hour-label', style: { top: `${yFor(hr * 60)}px` } }, `${String(hr).padStart(2, '0')}:00`))
   );
 
+  const strip = allDayStrip(s, days);
   const scroller = h('div', { class: 'week-scroll' },
     h('div', { class: 'week-grid', style: mode === 'day' || land ? { gridTemplateColumns: `${phone || land ? 40 : 52}px repeat(${days.length}, minmax(0, 1fr))` } : {} },
-      h('div', { class: 'corner' }, h('div', { class: 'muted small' }, `${fmtDur(weekFree)}`), h('div', { class: 'muted small' }, 'free')),
+      h('div', { class: 'corner' }, land ? null : [h('div', { class: 'muted small' }, `${fmtDur(weekFree)}`), h('div', { class: 'muted small' }, 'free')]),
       cols.map((c) => c.header),
-      h('div', { class: 'ad-label muted small' }, 'All day'),
-      allDayStrip(s, days),
+      strip ? h('div', { class: 'ad-label muted small' }, 'All day') : null,
+      strip,
       hours,
       cols.map((c) => c.body)
     )
@@ -1259,7 +1279,7 @@ function renderWeek(root) {
       const peek = (dir) => {
         const ds2 = days.map((d) => addDays(d, dir * n));
         const pc = ds2.map((d) => makeCol(d, true));
-        const strip = allDayStrip(s, ds2);
+        const strip = allDayStrip(s, ds2, true);
         return h('div', { class: `swipe-peek ${dir < 0 ? 'prev' : 'next'}`, 'aria-hidden': 'true',
           style: { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gridTemplateRows: `${headH}px ${adH}px 1fr` } },
         pc.map((c) => c.header), strip, pc.map((c) => c.body));

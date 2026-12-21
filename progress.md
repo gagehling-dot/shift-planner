@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Sideways phone: about 2 more hours on screen (one-line day headers, no empty All day row); tap a day's header to add a shift, home office or all-day event
 - Bigger tap areas in the Tasks list on the phone; deleting a task there is in its own window
 - Undo after every delete (events, repeats, shifts, all-day events, tasks, days cleared in Month, Settings), 8 seconds, also Cmd/Ctrl+Z; changes made in between stay
 - Full check (21 Dec 2026), nine bugs fixed: calendar copies cut off halfway no longer undo changes or split a series; two devices' changes are combined; Google Tasks off/on no longer doubles tasks; Google repeats come in right (incl. Yearly); Delete/Esc only act in Week/Day; reminders on a normal day; repeat off from a later date; cleared times
