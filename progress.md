@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Bigger tap areas in the Tasks list on the phone; deleting a task there is in its own window
 - Undo after every delete (events, repeats, shifts, all-day events, tasks, days cleared in Month, Settings), 8 seconds, also Cmd/Ctrl+Z; changes made in between stay
 - Full check (21 Dec 2026), nine bugs fixed: calendar copies cut off halfway no longer undo changes or split a series; two devices' changes are combined; Google Tasks off/on no longer doubles tasks; Google repeats come in right (incl. Yearly); Delete/Esc only act in Week/Day; reminders on a normal day; repeat off from a later date; cleared times
 - Event panel: Length chips (15m 30m 45m 1h 1½h 2h) set how long an event is in one tap
@@ -38,7 +39,6 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Clearer sync status: say when changes are waiting for a new Google sign-in (it lasts one hour)
 - Events that run past midnight (now cut at 00:00)
 - Add a shift / home office day from the phone's Day tab
-- Bigger tap areas in the Tasks list
 - Android app with a home-screen widget (Next · Week · Month tabs); design in `mockups/widgets.html`
 - Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
 - Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared

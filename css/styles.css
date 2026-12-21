@@ -1044,3 +1044,19 @@ body.landscape .view-menu { right: 0; left: auto; }
 .tb-lengths { gap: .3rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .tb-lengths .tb-chip { padding: 0 .55rem; flex: none; }
 .tb-lengths .tb-chip:disabled { opacity: .35; }
+
+/* Tasks on the phone (upright and sideways): everything big enough for a finger.
+   Deleting is in the task's own window there (tap the title), so ✕ can't be hit by accident. */
+:is(body.phone, body.landscape) .task { gap: .7rem; padding: .2rem .4rem .35rem .65rem; }
+:is(body.phone, body.landscape) .task-check { position: relative; width: 22px; height: 22px; margin-top: 9px; font-size: .8rem; }
+:is(body.phone, body.landscape) .task-check::after { content: ''; position: absolute; inset: -12px; } /* tap area bigger than the circle */
+:is(body.phone, body.landscape) .task-main { gap: 0; }
+:is(body.phone, body.landscape) .task-title { padding: .6rem 0 .45rem; }
+:is(body.phone, body.landscape) .task-meta { gap: .4rem; font-size: .78rem; }
+:is(body.phone, body.landscape) .task-pill { min-height: 32px; padding: 0 .6rem; font-size: .78rem; }
+:is(body.phone, body.landscape) .task:not(.done) .task-meta { margin-right: -55px; } /* runs on under the 📅 button, so the date fits on the same line */
+:is(body.phone, body.landscape) button.task-due { min-height: 32px; padding: 0 .35rem; font-size: .78rem; }
+:is(body.phone, body.landscape) .task-place { width: 44px; height: 36px; margin-top: 2px; font-size: 1rem; }
+:is(body.phone, body.landscape) .task-grip { padding: .65rem .5rem; margin-top: 2px; }
+:is(body.phone, body.landscape) .task-delete { display: none; }
+:is(body.phone, body.landscape) .task-done-toggle { min-height: 40px; }
