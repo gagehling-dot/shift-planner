@@ -4,8 +4,10 @@
 //
 // How it decides: each device remembers the version it last synced. If only Google's copy
 // changed since then, it's downloaded; if only this device changed, it's uploaded; if both did,
-// the newer one wins and the other is kept as a safety copy in this browser.
+// the changes are combined item by item (merge.js), using the last version both had (BASE_KEY).
+// The copy from before is kept in this browser (SAFETY_KEY).
 import { getState, update, replaceAll, onLocalChange } from './store.js';
+import { mergeStates } from './merge.js';
 
 const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
@@ -16,6 +18,7 @@ const FILE = 'shiftplanner.json';
 const META_KEY = 'shiftplanner.sync'; // { connected, email, syncedAt, fileId }
 const TOKEN_KEY = 'shiftplanner.gtoken'; // { token, exp } — Google access tokens last one hour
 const SAFETY_KEY = 'shiftplanner.before-sync';
+const BASE_KEY = 'shiftplanner.base'; // the data as it was when this device last matched Google Drive
 // Display settings that belong to one device, not to your data.
 const DEVICE_SETTINGS = ['showTasks', 'showPlan', 'dayCount', 'lastBackup'];
 
@@ -26,6 +29,7 @@ let choice = null; // first connect on a device with a different copy on Drive: 
 const listeners = new Set();
 
 function read(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+const saveBase = (data) => { try { localStorage.setItem(BASE_KEY, JSON.stringify(data)); } catch { localStorage.removeItem(BASE_KEY); } }; // no room: newer copy wins, as before
 const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 const setStatus = (next) => { status = { ...status, ...next }; listeners.forEach((l) => l()); };
 
@@ -137,24 +141,37 @@ export function syncNow() {
     if (!tokenValid()) { setStatus({ state: 'paused', message: '' }); return; }
     setStatus({ state: 'syncing' });
     try {
-      const local = getState();
-      const localAt = local.updatedAt || 0;
       const synced = meta.syncedAt || 0;
       const file = await findFile();
       if (!file) {
-        meta.fileId = await upload(shareable(local), null);
-        meta.syncedAt = localAt;
+        const data = shareable(getState());
+        meta.fileId = await upload(data, null);
+        meta.syncedAt = data.updatedAt || 0;
+        saveBase(data);
       } else {
         meta.fileId = file.id;
-        const remoteChanged = file.updatedAt > synced;
-        const localChanged = localAt > synced;
-        if (remoteChanged && (!localChanged || file.updatedAt >= localAt)) {
-          applyRemote(await download(file.id));
+        const remote = file.updatedAt !== synced ? await download(file.id) : null;
+        // Looked at only now: something may have been edited here during the download.
+        const mine = shareable(getState());
+        const mineAt = mine.updatedAt || 0;
+        const localChanged = mineAt > synced;
+        const base = read(BASE_KEY);
+        if (remote && localChanged && base) {
+          const both = mergeStates(base, mine, remote, mineAt >= file.updatedAt);
+          both.updatedAt = Math.max(Date.now(), mineAt + 1, file.updatedAt + 1);
+          applyRemote(both);
+          await upload(both, file.id);
+          meta.syncedAt = both.updatedAt;
+          saveBase(both);
+        } else if (remote && (!localChanged || file.updatedAt >= mineAt)) {
+          applyRemote(remote);
           meta.syncedAt = file.updatedAt;
+          saveBase(remote);
         } else if (localChanged) {
-          await upload(shareable(local), file.id);
-          meta.syncedAt = localAt;
-        }
+          await upload(mine, file.id);
+          meta.syncedAt = mineAt;
+          saveBase(mine);
+        } else if (!base) saveBase(mine);
       }
       saveMeta();
       setStatus({ state: 'ok', at: Date.now(), message: '' });
@@ -183,9 +200,8 @@ export async function connect() {
       const file = await findFile();
       if (file) {
         const remote = await download(file.id);
+        // Not connected until that's answered, so closing the app now can't overwrite either copy.
         choice = { remote, remoteAt: file.updatedAt, fileId: file.id };
-        meta.connected = true;
-        saveMeta();
         return setStatus({ state: 'choose' });
       }
       meta.connected = true;
@@ -203,9 +219,11 @@ export async function resolveChoice(which) {
   if (!choice) return;
   const { remote, remoteAt, fileId } = choice;
   choice = null;
+  meta.connected = true;
   meta.fileId = fileId;
   if (which === 'drive') {
     applyRemote(remote);
+    saveBase(remote);
     meta.syncedAt = remoteAt;
     saveMeta();
     setStatus({ state: 'ok', at: Date.now() });
@@ -224,6 +242,7 @@ export function disconnect() {
   choice = null;
   meta = { connected: false };
   localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(BASE_KEY);
   saveMeta();
   setStatus({ state: 'off', at: null, message: '' });
 }
