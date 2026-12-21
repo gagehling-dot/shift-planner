@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Full check (21 Dec 2026), nine bugs fixed: calendar copies cut off halfway no longer undo changes or split a series; two devices' changes are combined; Google Tasks off/on no longer doubles tasks; Google repeats come in right (incl. Yearly); Delete/Esc only act in Week/Day; reminders on a normal day; repeat off from a later date; cleared times
 - Event panel: Length chips (15m 30m 45m 1h 1½h 2h) set how long an event is in one tap
 - Phone: holding an event or shift always moves it; grab bars only on a selected event tall enough (short ones: −/+ in the panel); short events drawn taller
 - Google Calendar: a change made while a copy was running is sent right after it; leaving the app sends waiting changes at once
@@ -33,6 +34,11 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - (nothing recorded yet)
 
 ## Next up
+- Undo after deleting an event, shift or task
+- Clearer sync status: say when changes are waiting for a new Google sign-in (it lasts one hour)
+- Events that run past midnight (now cut at 00:00)
+- Add a shift / home office day from the phone's Day tab
+- Bigger tap areas in the Tasks list
 - Android app with a home-screen widget (Next · Week · Month tabs); design in `mockups/widgets.html`
 - Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
 - Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared
@@ -43,6 +49,8 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - iPhone version (maybe later)
 
 ## Known issues / notes
+- Repeats made in Google that the planner can't hold (all-day repeats, repeating shifts, "2nd Tuesday", every 3 days) stay in Google and don't show in the planner
+- Sync fixes were tested with a fake Google in the browser, not the real account
 - No automated tests; everything is checked by hand in the browser.
 - Old links `#roster` and `#setup` still route to Month and Settings; keep them working.
 - Two-way Calendar sync not yet confirmed through the real account; test event "Test from Claude" (Sat 19 Dec 2026, 11:00) may still be in the calendar
