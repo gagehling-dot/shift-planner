@@ -19,6 +19,7 @@ const OLD_DONE_DAYS = 30; // completed long ago in Google: don't pull those in
 
 let local = (() => { try { return JSON.parse(localStorage.getItem(LOCAL_KEY)) || {}; } catch { return {}; } })();
 let working = false;
+let again = false; // asked for while a run was going: run once more afterwards
 const saveLocal = () => localStorage.setItem(LOCAL_KEY, JSON.stringify(local));
 
 export const gtasksStatus = () => ({
@@ -67,7 +68,8 @@ async function fetchAll() {
 
 export async function syncTasks() {
   const s0 = getState();
-  if (working || !s0.settings.gtasksOn || !hasScope(TASKS_SCOPE)) return;
+  if (!s0.settings.gtasksOn || !hasScope(TASKS_SCOPE)) return;
+  if (working) { again = true; return; }
   working = true;
   local.message = '';
   notifyStatus();
@@ -93,11 +95,20 @@ export async function syncTasks() {
     const removeIds = new Set();
     const adds = [];
     const s = getState();
-    const linked = new Set();
+    const linked = new Set(s.tasks.map((t) => t.gid).filter(Boolean));
+    const same = (t, g) => { const f = fromGoogle(g); return f.title.trim() === (t.title || '').trim() && f.due === (t.due || '') && f.done === !!t.done; };
     for (const t of s.tasks) {
       if (t.demo) continue;
-      if (!t.gid) { pushes.push([t.id, toGoogle(t), null]); continue; }
-      linked.add(t.gid);
+      if (!t.gid) {
+        // Not linked (yet): if Google already has the same task, link the two instead of adding a copy
+        // (sync was switched off and on again, or a run was cut off).
+        const g = remote.find((x) => !x.deleted && !linked.has(x.id) && !gone.includes(x.id) && same(t, x));
+        if (!g) { pushes.push([t.id, toGoogle(t), null]); continue; }
+        linked.add(g.id);
+        if (t.notes && t.notes !== (g.notes || '')) pushes.push([t.id, toGoogle(t), g.id]);
+        else pulls.set(t.id, g);
+        continue;
+      }
       const g = byGid.get(t.gid);
       if (!g || g.deleted) { if (!gone.includes(t.gid)) removeIds.add(t.id); continue; } // deleted in Google
       const googleChanged = g.updated !== t.gUpdated;
@@ -157,6 +168,7 @@ export async function syncTasks() {
     working = false;
     saveLocal();
     notifyStatus();
+    if (again) { again = false; setTimeout(() => syncTasks(), 300); }
   }
 }
 
