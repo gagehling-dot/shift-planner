@@ -52,6 +52,11 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   the tapped day, `SetupActivity.java` the permission screen. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
+- `mac/` – the Mac widget, a small separate Mac app (Swift, needs Xcode, no libraries). View only. It reads the two Shift Planner calendars from
+  the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,
+  `State.swift` the clicks (tabs, days, month), `App/` the small window and passing clicks on to the browser. `mac/build.sh` builds and installs it in
+  `~/Applications` (macOS then asks for calendar access again); `mac/build.sh test` draws example pictures in `mac/build/`.
+  Apps can't see an event's own colour on the Mac, so the hidden list also carries `titles` (event name → colour) and `kinds` (categories).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
 
 ## Data model (see comments in `store.js`)

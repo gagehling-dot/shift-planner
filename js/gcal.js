@@ -491,11 +491,12 @@ const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
   return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h, n: norm(body) } }, h }];
 }));
 
-// ----- normal days for the Android widget -----
+// ----- normal days for the Android and Mac widgets -----
 // One event, dated the first of last month, whose notes hold the list as JSON:
 // { v, from, to, name, start, end, place, color, days: ['YYYY-MM-DD', …] }, plus what the widget needs
 // to look like the app: names and short codes of the shift types, colours by place and by Google event colour (the
 // category it stands for), the free-time settings and the public holidays.
+// For the Mac widget, which can't see an event's own colour: the categories and the colour of each event name.
 function normalDaysEvent(s) {
   const window = windowDays();
   const days = window.map((d) => autoNormal(s, d)).filter(Boolean);
@@ -510,7 +511,21 @@ function normalDaysEvent(s) {
     cats: Object.fromEntries([...s.blockTypes].reverse().map((t) => [nearestColor(t.color), t.color])),
     free: [s.settings.freeStart, s.settings.freeEnd, s.settings.minGap],
     holidays: window.filter((d) => berlinHoliday(d)),
+    kinds: s.blockTypes.map((t) => [t.name, t.color]),
+    titles: {},
   };
+  // Coming events first: Google allows 8192 characters of notes, so names that don't fit are left out.
+  const now0 = iso(today());
+  let room = 7800 - JSON.stringify(list).length;
+  for (const d of [...window.filter((x) => x >= now0), ...window.filter((x) => x < now0).reverse()]) {
+    for (const b of blocksOn(s, d)) {
+      const name = blockLabel(b).trim();
+      const size = JSON.stringify([name, blockType(b.typeId).color]).length;
+      if (Object.hasOwn(list.titles, name) || size > room) continue;
+      list.titles[name] = blockType(b.typeId).color;
+      room -= size;
+    }
+  }
   const now = today();
   const date = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));
   return {

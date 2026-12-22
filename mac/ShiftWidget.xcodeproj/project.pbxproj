@@ -1,0 +1,27 @@
+// !$*UTF8*$!
+{ archiveVersion = 1; classes = {}; objectVersion = 77; objects = {
+A1 = {isa = PBXProject; attributes = { LastUpgradeCheck = 2700; }; buildConfigurationList = C0; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = G0; productRefGroup = G3; projectDirPath = ""; projectRoot = ""; targets = (T1, T2); };
+G0 = {isa = PBXGroup; children = (G1, G2, G3); sourceTree = "<group>"; };
+G1 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
+/* The app also uses the calendar reading, for its small window. */
+G2 = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EX); path = Widget; sourceTree = "<group>"; };
+EX = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (PlannerData.swift); target = T1; };
+G3 = {isa = PBXGroup; children = (P1, P2); name = Products; sourceTree = "<group>"; };
+P1 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shift Planner Widget.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+P2 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShiftWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+S1 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+S2 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+R1 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+E1 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B1); name = "Embed widget"; runOnlyForDeploymentPostprocessing = 0; };
+B1 = {isa = PBXBuildFile; fileRef = P2; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+D1 = {isa = PBXTargetDependency; target = T2; targetProxy = X1; };
+X1 = {isa = PBXContainerItemProxy; containerPortal = A1; proxyType = 1; remoteGlobalIDString = T2; remoteInfo = ShiftWidget; };
+T1 = {isa = PBXNativeTarget; buildConfigurationList = C1; buildPhases = (S1, R1, E1); buildRules = (); dependencies = (D1); fileSystemSynchronizedGroups = (G1); name = ShiftPlanner; productName = ShiftPlanner; productReference = P1; productType = "com.apple.product-type.application"; };
+T2 = {isa = PBXNativeTarget; buildConfigurationList = C2; buildPhases = (S2); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (G2); name = ShiftWidget; productName = ShiftWidget; productReference = P2; productType = "com.apple.product-type.app-extension"; };
+K0 = {isa = XCBuildConfiguration; buildSettings = {  }; name = Release; };
+K1 = {isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_ENTITLEMENTS = ShiftWidget.entitlements; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; CURRENT_PROJECT_VERSION = 1; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Shows your shifts and plans in the widget."; INFOPLIST_KEY_CFBundleDisplayName = "Shift Planner"; MACOSX_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 1.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; ONLY_ACTIVE_ARCH = YES; ARCHS = arm64; PRODUCT_NAME = "Shift Planner Widget"; PRODUCT_MODULE_NAME = ShiftPlannerApp_; PRODUCT_BUNDLE_IDENTIFIER = app.shiftplanner.mac; INFOPLIST_FILE = App.plist; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; }; name = Release; };
+K2 = {isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_ENTITLEMENTS = ShiftWidget.entitlements; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; CURRENT_PROJECT_VERSION = 1; ENABLE_HARDENED_RUNTIME = YES; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "Shows your shifts and plans in the widget."; INFOPLIST_KEY_CFBundleDisplayName = "Shift Planner"; MACOSX_DEPLOYMENT_TARGET = 26.0; MARKETING_VERSION = 1.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; ONLY_ACTIVE_ARCH = YES; ARCHS = arm64; PRODUCT_NAME = ShiftWidget; PRODUCT_BUNDLE_IDENTIFIER = app.shiftplanner.mac.widget; INFOPLIST_FILE = Widget.plist; SKIP_INSTALL = YES; APPLICATION_EXTENSION_API_ONLY = YES; }; name = Release; };
+C0 = {isa = XCConfigurationList; buildConfigurations = (K0); defaultConfigurationName = Release; };
+C1 = {isa = XCConfigurationList; buildConfigurations = (K1); defaultConfigurationName = Release; };
+C2 = {isa = XCConfigurationList; buildConfigurations = (K2); defaultConfigurationName = Release; };
+}; rootObject = A1; }
