@@ -69,3 +69,23 @@ export function mergeStates(base, mine, theirs, mineNewer) {
   out.version = Math.min(mine.version || 1, theirs.version || 1); // so older data still gets brought up to date
   return out;
 }
+
+// How many things differ between two versions: each shift, event, task or marked day counts once,
+// and all settings together count once. The sync's own bookkeeping isn't counted.
+const BOOKKEEPING = ['updatedAt', 'version', 'gcalSynced', 'tasksGone'];
+const plain = (x) => { const { gid, gUpdated, gHash, ...rest } = x; return json(rest); };
+export function countChanges(base, mine) {
+  let n = 0;
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    if (BOOKKEEPING.includes(k)) continue;
+    const [b, m] = [base[k], mine[k]];
+    if (json(b) === json(m)) continue;
+    const [was, now] = [b || [], m || []];
+    if (Array.isArray(was) && Array.isArray(now)) {
+      const items = (list) => new Map(list.map((x) => [x?.id || json(x), x?.id ? plain(x) : json(x)]));
+      const [x, y] = [items(was), items(now)];
+      n += [...new Set([...x.keys(), ...y.keys()])].filter((id) => x.get(id) !== y.get(id)).length;
+    } else n += 1;
+  }
+  return n;
+}

@@ -7,8 +7,8 @@ import { renderStats } from './stats.js';
 import { taskPanel } from './tasks.js';
 import { PHONE_MQ, LANDSCAPE_MQ, isPhone, isLandscape } from './phone.js';
 import { h } from './ui.js';
-import { syncStatus, onSyncStatus, connect } from './sync.js';
-import './gcal.js'; // Google Calendar copy runs after each sync
+import { syncStatus, onSyncStatus, connect, waitingChanges } from './sync.js';
+import { gcalStatus } from './gcal.js'; // Google Calendar copy runs after each sync
 import './gtasks.js'; // and Google Tasks sync
 
 // Tasks tab (phone): the task list as a full page.
@@ -53,10 +53,42 @@ window.addEventListener('hashchange', () => {
 });
 PHONE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
 LANDSCAPE_MQ.addEventListener('change', () => { root.replaceChildren(); render(); });
-// Header button when Google sync needs a tap (sign-in expired or an error).
+// Header button when Google sync needs a tap: amber if changes are waiting on this device,
+// quiet if only the sign-in has run out. Hidden while everything is fine.
 const syncBtn = document.querySelector('.sync-btn');
-const showSync = () => { const st = syncStatus(); syncBtn.hidden = !(st.connected && (st.state === 'paused' || st.state === 'error')); };
-syncBtn.addEventListener('click', () => connect());
+let syncedTimer = null;
+function syncNote() {
+  const st = syncStatus();
+  if (!st.connected || !['paused', 'error'].includes(st.state)) {
+    const cal = gcalStatus();
+    return st.connected && st.state === 'ok' && cal.on && cal.message && !cal.working
+      ? { warn: true, text: '⚠ Calendar not updated', title: `${cal.message} Tap to try again.` } : null;
+  }
+  const n = waitingChanges();
+  const only = `${n} change${n === 1 ? ' is' : 's are'} only on this device.`;
+  if (!navigator.onLine) return n ? { warn: true, text: `Offline · ${n} waiting`, title: `${only} Syncing goes on when you’re online again.` } : null;
+  if (n) return { warn: true, text: `⚠ ${n} not synced`, title: `${only} ${st.message || `Tap to sign in to Google and send ${n === 1 ? 'it' : 'them'}.`}` };
+  return st.state === 'error'
+    ? { text: '⚠ Sync problem', title: `${st.message} Tap to try again.` }
+    : { text: '↻ Sign in', title: 'The Google sign-in has run out. Tap to sign in and get changes from your other devices.' };
+}
+function showSync() {
+  const { connected, state } = syncStatus();
+  const note = syncNote();
+  const asked = syncBtn.dataset.asked === 'yes'; // tapped: show how it goes
+  clearTimeout(syncedTimer);
+  if (note) delete syncBtn.dataset.asked;
+  const text = note ? note.text : asked && state === 'syncing' ? 'Syncing…' : asked && connected && state === 'ok' ? '✓ Synced' : '';
+  syncBtn.hidden = !text;
+  syncBtn.textContent = text;
+  syncBtn.title = note?.title || '';
+  syncBtn.disabled = !note;
+  syncBtn.classList.toggle('warn', !!note?.warn);
+  if (text === '✓ Synced') syncedTimer = setTimeout(() => { delete syncBtn.dataset.asked; showSync(); }, 2500);
+}
+syncBtn.addEventListener('click', () => { syncBtn.dataset.asked = 'yes'; connect(); });
+window.addEventListener('offline', showSync);
+window.addEventListener('online', showSync);
 onSyncStatus(showSync);
 showSync();
 

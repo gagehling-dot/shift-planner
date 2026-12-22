@@ -4,7 +4,7 @@ import { getState, update, uid, replaceAll, resetAll, locationColor, locationNam
 import { toMin, fmtDur } from './dates.js';
 import { vacationUsed } from './schedule.js';
 import { h } from './ui.js';
-import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary } from './sync.js';
+import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary, waitingChanges } from './sync.js';
 import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal, setWidgetDays } from './gcal.js';
 import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
 import { importIcsFile } from './ics.js';
@@ -101,9 +101,12 @@ function googleCard(s) {
   };
   const when = (t) => (t ? new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'unknown');
   const line = (sm) => `${sm.shifts} shifts · ${sm.events} events · ${sm.tasks} tasks · last change ${when(sm.at)}`;
+  const n = waitingChanges();
+  const waiting = n ? `${n} change${n === 1 ? ' is' : 's are'} only on this device` : '';
   const statusText = {
     off: '', syncing: 'Syncing…', ok: `✓ Synced ${ago(st.at)}`, choose: '',
-    paused: 'Sync is paused — tap “Sync now” to sign in again', error: `⚠ ${st.message}`,
+    paused: waiting ? `⚠ ${waiting}. Tap “Sync now” to sign in and send ${n === 1 ? 'it' : 'them'}.` : 'Google signs you out after about an hour. Tap “Sync now” to sign in again.',
+    error: `⚠ ${st.message}${waiting ? ` ${waiting}.` : ''}`,
   }[st.state];
 
   if (st.choice) {

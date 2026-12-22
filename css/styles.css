@@ -804,7 +804,7 @@ body.phone .mode-day .day-free { font-size: .68rem; }
 .sync-btn { display: none; }
 .sync-btn:not([hidden]) {
   display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; border: 1px solid rgb(255 255 255 / .35); background: none; color: inherit;
-  border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer;
+  border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer; white-space: nowrap;
 }
 body.phone .sync-btn:not([hidden]) + .menu-btn { margin-left: .3rem; }
 .gcal { border-top: 1px solid var(--line-soft); margin-top: .8rem; padding-top: .7rem; display: flex; flex-direction: column; gap: .5rem; }
@@ -870,6 +870,9 @@ body.phone .stats .toolbar-title { cursor: pointer; font-size: .95rem; }
 .tabs a:hover { color: var(--ink); background: var(--line-soft); }
 .tabs a.active { color: var(--ink); background: var(--sage); }
 .menu-btn, .sync-btn { color: var(--ink); }
+.sync-btn:not([hidden]) { border-color: var(--line); }
+.sync-btn.warn:not([hidden]) { background: #fdebc8; border-color: #e0a94a; color: #7a4305; font-weight: 600; }
+body.phone .sync-btn { min-height: 36px; }
 .btn { border-radius: 999px; }
 .btn.primary, .chip-btn.active, .tasks-btn.open, .add-shift.active, .seg-toggle button.on {
   background: var(--sage); color: var(--ink); border-color: var(--sage);
@@ -1009,7 +1012,7 @@ body.landscape .tabs a, body.landscape .tabs a.land-only {
   font-size: .62rem;
 }
 body.landscape .tabs a i { display: block; font-size: .95rem; line-height: 1.1; }
-body.landscape .sync-btn { font-size: .62rem; padding: .25rem .1rem; }
+body.landscape .sync-btn:not([hidden]) { font-size: .62rem; padding: .25rem .1rem; margin-left: 0; white-space: normal; justify-content: center; text-align: center; border-radius: 10px; }
 body.landscape .menu-btn, body.landscape .menu-pop, body.landscape .bottom-tabs { display: none !important; }
 body.landscape .toolbar { padding: .2rem .5rem; gap: .3rem; flex-wrap: nowrap; }
 body.landscape .toolbar .btn { padding: .25rem .55rem; }

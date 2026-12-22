@@ -7,7 +7,7 @@
 // the changes are combined item by item (merge.js), using the last version both had (BASE_KEY).
 // The copy from before is kept in this browser (SAFETY_KEY).
 import { getState, update, replaceAll, onLocalChange } from './store.js';
-import { mergeStates } from './merge.js';
+import { mergeStates, countChanges } from './merge.js';
 
 const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
@@ -131,6 +131,13 @@ function applyRemote(remote) {
   replaceAll(merged, { fromSync: true });
 }
 
+// Changes made here that haven't reached Google Drive yet.
+export function waitingChanges() {
+  if (!meta.connected || choice || (getState().updatedAt || 0) <= (meta.syncedAt || 0)) return 0;
+  const base = read(BASE_KEY);
+  return base ? countChanges(base, shareable(getState())) : 1;
+}
+
 // ----- the sync itself -----
 let running = null;
 let again = false;
@@ -177,7 +184,7 @@ export function syncNow() {
       setStatus({ state: 'ok', at: Date.now(), message: '' });
       afterSync.forEach((fn) => fn());
     } catch (e) {
-      setStatus(e.expired ? { state: 'paused', message: '' } : { state: 'error', message: e.message });
+      setStatus(e.expired ? { state: 'paused', message: '' } : { state: 'error', message: e instanceof TypeError ? 'Google couldn’t be reached.' : e.message });
     }
   })().finally(() => {
     running = null;
