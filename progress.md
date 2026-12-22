@@ -40,7 +40,8 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Clearer sync status: say when changes are waiting for a new Google sign-in (it lasts one hour)
 - Events that run past midnight (now cut at 00:00)
 - Add a shift / home office day from the phone's Day tab
-- Android app with a home-screen widget (Next · Week · Month tabs); design in `mockups/widgets.html`
+- Android home-screen widget: a small companion app that reads the "Shift Planner" Google calendar on the phone. Decided 22 Dec 2026: 4 × 4 with three tabs, Next · 5 days · Month (no Week tab); design in `mockups/widget-tabs.html` (older ideas in `mockups/widgets.html`). Suggested, not decided: a small 2 × 2 that changes with the day.
+  First check that shifts and normal days show in Google Calendar on the phone; Java and the Android build tools aren't installed on the Mac yet
 - Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
 - Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared
 - Separate "Shift Planner – normal days" calendar, so At a Glance can hide normal days while Claude still sees them
