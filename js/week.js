@@ -36,7 +36,7 @@ const activityName = (b) => {
   const t = blockType(b.typeId);
   return t.activities?.find((a) => a.id === b.activityId)?.name || b.title || t.name;
 };
-const blockLabel = (b) => b.note || activityName(b);
+export const blockLabel = (b) => b.note || activityName(b);
 
 // Repeating events: a repeat on another date has the id 'seriesId@date'. Edits made in the toolbar
 // change the whole series; dragging or deleting a single repeat only affects that date.
@@ -1068,13 +1068,23 @@ export function openDay(dateStr, tab = 'day') {
   view.scrolled = false;
   location.hash = `#${tab}`;
 }
-// Tasks tab: put a task on the calendar and show it in the Day tab.
-export function placeTaskAndOpen(task) {
+// Opens Week with one shift or event selected (used by the Overview). date: the day it was clicked on.
+export function openItem(kind, id, date, min) {
+  view.weekStart = startOfWeek(parse(date));
+  view.selectedShiftId = kind === 'shift' ? id : null;
+  view.selectedId = kind === 'shift' ? null : id;
+  view.addShiftDate = null;
+  view.selectedAllDay = null;
+  view.scrollToMin = min;
+  location.hash = '#week';
+}
+// Tasks tab and Overview: put a task on the calendar and show it there.
+export function placeTaskAndOpen(task, tab = 'day') {
   if (!task.due && !plannedBlock(getState(), task.id)) return;
-  mode = 'day';
+  mode = tab;
   rootEl = document.getElementById('view');
   placeTask(task);
-  location.hash = '#day';
+  location.hash = `#${tab}`;
 }
 export function renderWeekView(root) { mode = 'week'; renderWeek(root); }
 // Night hours on/off: "24h" (on) shows the whole day, off shows only your useful hours.

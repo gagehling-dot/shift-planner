@@ -9,7 +9,7 @@ import { removeWithUndo } from './undo.js';
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const panel = { showDone: false };
 
-const dueLabel = (due, time) => {
+export const dueLabel = (due, time) => {
   if (!due) return null;
   const t = iso(today());
   const at = time ? ` ${time}` : '';
@@ -162,10 +162,13 @@ const removeTask = (t) => removeWithUndo(`Deleted ${t.title}`, (st) => {
   if (t.gid) st.tasksGone = [...(st.tasksGone || []), t.gid]; // delete it in Google Tasks too
 });
 
+// Tasks still to do: by date and time, those without a date last.
+export const openTasks = (s) => s.tasks.filter((t) => !t.done)
+  .sort((a, b) => ((a.due || '9999') + (a.time || '99')).localeCompare((b.due || '9999') + (b.time || '99')) || a.title.localeCompare(b.title));
+
 export function taskPanel({ onDragStart, onPlace, onClose }) {
   const s = getState();
-  const open = s.tasks.filter((t) => !t.done)
-    .sort((a, b) => ((a.due || '9999') + (a.time || '99')).localeCompare((b.due || '9999') + (b.time || '99')) || a.title.localeCompare(b.title));
+  const open = openTasks(s);
   const done = s.tasks.filter((t) => t.done);
   const demo = s.tasks.some((t) => t.demo);
 

@@ -1,4 +1,5 @@
-import { subscribe } from './store.js';
+import { subscribe, getState, update } from './store.js';
+import { renderOverview, nextShiftCard } from './overview.js';
 import { renderWeekView, renderDay, placeTaskAndOpen, openDay } from './week.js';
 import { iso, parse, today } from './dates.js';
 import { renderWeekBars } from './weekbars.js';
@@ -6,7 +7,7 @@ import { renderRoster } from './roster.js';
 import { renderSetup } from './setup.js';
 import { renderStats } from './stats.js';
 import { taskPanel } from './tasks.js';
-import { PHONE_MQ, LANDSCAPE_MQ, isPhone, isLandscape } from './phone.js';
+import { PHONE_MQ, LANDSCAPE_MQ, isPhone, isLandscape, isDesk } from './phone.js';
 import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect, waitingChanges } from './sync.js';
 import { gcalStatus } from './gcal.js'; // Google Calendar copy runs after each sync
@@ -17,6 +18,7 @@ const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page
   taskPanel({ onPlace: placeTaskAndOpen, onClose: () => (location.hash = '#day') })));
 
 const views = {
+  overview: renderOverview, // Mac and desktop only
   day: renderDay,
   week: (root) => (isPhone() ? renderWeekBars(root) : renderWeekView(root)),
   month: renderRoster, roster: renderRoster,
@@ -30,8 +32,8 @@ const menu = document.querySelector('.menu-pop');
 
 const current = () => {
   const name = location.hash.slice(1).split('/')[0];
-  if (views[name]) return name;
-  return isPhone() ? 'day' : 'week';
+  if (views[name] && (name !== 'overview' || isDesk())) return name;
+  return isPhone() ? 'day' : isDesk() ? 'overview' : 'week';
 };
 
 // Links to one day, used by the widgets: #day/2026-12-24 or #day/today (#week/… opens its week). The date is taken out of
@@ -48,10 +50,36 @@ function render() {
   const name = current();
   document.body.classList.toggle('phone', isPhone());
   document.body.classList.toggle('landscape', isLandscape());
+  document.documentElement.classList.toggle('desk', isDesk());
+  if (isDesk()) showSide();
   const navName = { roster: 'month', setup: 'settings' }[name] || name;
   document.querySelectorAll('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === navName));
   views[name](root);
 }
+
+// The Mac layout's sidebar: the next shift, and folding it to a strip of icons (in a narrow window it does that by itself).
+const NARROW_MQ = window.matchMedia('(max-width: 1080px)');
+const foldBtn = document.querySelector('.fold-btn');
+function showSide() {
+  const folded = NARROW_MQ.matches || !!getState().settings.sideFolded;
+  document.documentElement.classList.toggle('folded', folded);
+  foldBtn.disabled = NARROW_MQ.matches;
+  foldBtn.title = NARROW_MQ.matches ? 'Make the window wider to see the whole sidebar' : folded ? 'Show the whole sidebar' : 'Fold the sidebar';
+  foldBtn.setAttribute('aria-label', foldBtn.title);
+  document.querySelector('.side-next').replaceChildren(nextShiftCard() || '');
+}
+foldBtn.addEventListener('click', () => update((st) => (st.settings.sideFolded = !st.settings.sideFolded)));
+NARROW_MQ.addEventListener('change', () => { if (isDesk()) showSide(); });
+// "in 2h", the time line and the date move on by themselves.
+let minute = new Date().getMinutes();
+function tick() {
+  if (new Date().getMinutes() === minute || !isDesk() || document.hidden) return;
+  minute = new Date().getMinutes();
+  showSide();
+  if (current() === 'overview' && !document.querySelector('dialog[open]')) renderOverview(root);
+}
+setInterval(tick, 5000);
+document.addEventListener('visibilitychange', tick);
 
 const setMenu = (open) => { menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
 menuBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menu.hidden); });

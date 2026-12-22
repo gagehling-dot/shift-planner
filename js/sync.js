@@ -21,7 +21,7 @@ const TOKEN_KEY = 'shiftplanner.gtoken'; // { token, exp } — Google access tok
 const SAFETY_KEY = 'shiftplanner.before-sync';
 const BASE_KEY = 'shiftplanner.base'; // the data as it was when this device last matched Google Drive
 // Display settings that belong to one device, not to your data.
-const DEVICE_SETTINGS = ['showTasks', 'showPlan', 'dayCount', 'lastBackup'];
+const DEVICE_SETTINGS = ['showTasks', 'showPlan', 'dayCount', 'lastBackup', 'sideFolded'];
 
 let meta = read(META_KEY) || { connected: false };
 let token = read(TOKEN_KEY);

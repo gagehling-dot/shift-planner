@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 11,
+    version: 12,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -167,6 +167,7 @@ function migrate(s) {
     s.blocks.forEach((b) => { if (b.start === b.end) b.end = '00:00'; });
     s.version = 11;
   }
+  if (s.version < 12) s.version = 12; // v12: optional settings.sideFolded, the narrow sidebar on the Mac (nothing to convert)
   if (!s.settings.freeStart) s.settings.freeStart = '07:00'; // could be cleared by mistake before
   if (!s.settings.freeEnd) s.settings.freeEnd = '23:00';
   if (!Array.isArray(s.homeOffice)) s.homeOffice = [];
