@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 10,
+    version: 11,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -81,6 +81,7 @@ function defaults() {
     shifts: [],
     // { id, date, typeId, title, start, end, repeat?: { every: 'day'|'week'|'2weeks'|'month'|'year', until: '' }, skip?: ['YYYY-MM-DD'] }
     // A block with `repeat` is a series: it shows on every matching date from `date` on, except `skip`.
+    // Like shifts, end <= start runs past midnight into the next day; always under 24 hours (00:00–00:00 is a whole day).
     // Optional: place, info, taskId, reminders, icsUid (UID from an imported calendar file, to skip it next time).
     blocks: [],
     // All-day / multi-day events: { id, title, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', typeId: '' | category id }
@@ -160,6 +161,12 @@ function migrate(s) {
   if (s.version < 8) s.version = 8; // v8: optional reminders on shifts, events and tasks (nothing to convert)
   if (s.version < 9) s.version = 9; // v9: events can repeat yearly (nothing to convert)
   if (s.version < 10) s.version = 10; // v10: optional gcalWidget / gcalWidgetId, normal days for the phone widget (nothing to convert)
+  if (s.version < 11) {
+    // v11: events may run past midnight (end at or before start). The same start and end used to mean "until midnight".
+    // Only those are changed: a sync with an older device can run this step again on newer data.
+    s.blocks.forEach((b) => { if (b.start === b.end) b.end = '00:00'; });
+    s.version = 11;
+  }
   if (!s.settings.freeStart) s.settings.freeStart = '07:00'; // could be cleared by mistake before
   if (!s.settings.freeEnd) s.settings.freeEnd = '23:00';
   if (!Array.isArray(s.homeOffice)) s.homeOffice = [];

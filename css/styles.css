@@ -107,8 +107,9 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 .seg-title { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seg-meta { opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .7rem; }
 .seg.shift { color: #fff; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .06); z-index: 2; }
-.seg.shift.continues { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
-.seg.shift.continued { border-top-left-radius: 0; border-top-right-radius: 0; opacity: .88; }
+.seg.continues { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.seg.continued { border-top-left-radius: 0; border-top-right-radius: 0; }
+.seg.shift.continued { opacity: .88; }
 .seg.block {
   z-index: 3; color: var(--ink);
   background: color-mix(in srgb, var(--c) 16%, white);
@@ -320,7 +321,7 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: 
 
 /* ---------- shifts: draggable & selectable ---------- */
 .seg.shift { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
-.seg.shift.continued { cursor: pointer; }
+.seg.continued { cursor: pointer; }
 .seg.shift.dragging { cursor: grabbing; z-index: 8; opacity: .92; box-shadow: 0 6px 16px rgb(47 54 51 / .25); }
 .seg.shift.selected { z-index: 7; outline: 2px solid var(--ink); outline-offset: 1px; }
 .seg.shift.selected .resize::after, .seg.shift.selected .resize-top::after {
@@ -1060,8 +1061,9 @@ body.landscape .cal-cell { min-height: 58px; }
 body.landscape .view-menu { right: 0; left: auto; }
 .block-toolbar .rem-btn { height: 28px; padding: 0 .45rem; }
 .tb-lengths { gap: .3rem; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.tb-lengths .tb-chip { padding: 0 .55rem; flex: none; }
-.tb-lengths .tb-chip:disabled { opacity: .35; }
+/* All eight lengths fit, without the word in front. */
+.tb-lengths .tb-label { display: none; }
+.tb-lengths .tb-chip { flex: 1 0 auto; padding: 0 .3rem; }
 
 /* Tasks on the phone (upright and sideways): everything big enough for a finger.
    Deleting is in the task's own window there (tap the title), so ✕ can't be hit by accident. */

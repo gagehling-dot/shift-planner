@@ -3,7 +3,7 @@
 // weekly, every 2 weeks, monthly, yearly) stay repeats; other repeat rules import only the first date.
 // Each imported item remembers its calendar UID, so importing the same file again adds nothing new.
 import { getState, update, uid, blockType } from './store.js';
-import { addDays, iso, parse, today, fmtDay, fmtDayNum } from './dates.js';
+import { addDays, endTime, iso, parse, today, toMin, fmtDay, fmtDayNum } from './dates.js';
 import { guessCategory } from './gcal.js';
 import { readRule } from './rrule.js';
 import { h } from './ui.js';
@@ -116,8 +116,8 @@ export function parseIcs(text) {
       items.push({ ...base, allDay: true, date: e.start.date, endDate: last });
       continue;
     }
-    // Events stay within their first day.
-    const item = { ...base, allDay: false, date: e.start.date, start: e.start.hm, end: end.date === e.start.date ? end.hm : '00:00' };
+    // It may run past midnight. Without a length it gets 15 minutes (the same start and end would mean 24 hours).
+    const item = { ...base, allDay: false, date: e.start.date, start: e.start.hm, end: end.hm === e.start.hm ? endTime(toMin(e.start.hm) + 15) : end.hm };
     if (e.rrule) {
       const { repeat, lost } = readRepeat(e.rrule, e.start.date);
       if (repeat) item.repeat = repeat;

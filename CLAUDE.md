@@ -58,6 +58,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - Dates are local `"YYYY-MM-DD"` strings, times `"HH:MM"`; maths in minutes since midnight.
   Weeks start Monday. Locale `en-GB`. Google Calendar uses time zone `Europe/Berlin`.
 - **Shift with `end <= start` runs past midnight** into the next day (e.g. Nachtdienst 20:00–08:00).
+  Events (blocks) do the same, always under 24 hours. Use `endMin()` / `endTime()` from `dates.js`, never compare ends by hand.
+  `daySegments()` gives both parts (`continues` / `continued`); an event counts in stats and Month on the day it starts.
   The day after a night shift gets no automatic normal day.
 - **Automatic normal day**: Mon–Fri in a month that has entries, unless the day has its own shift,
   is off/Urlaub, is a Berlin holiday, or follows a night shift. Normal days are never stored.
@@ -68,7 +70,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `homeOffice` is a list of dates: only a marker, shifts and hours stay as they are.
 - `reminders` on shifts, blocks and tasks: `[{ min }]` (minutes before) or `[{ at: 'HH:MM' }]` (that day).
   Only sent to Google once an item has had reminders, so other events aren't re-sent.
-- `state.version` is the schema version (currently 10). **Any change to the stored shape needs a step in `migrate()`
+- `state.version` is the schema version (currently 11). **Any change to the stored shape needs a step in `migrate()`
   and a version bump**, so data already on the phone and in Drive keeps working.
 - Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup` (`DEVICE_SETTINGS`
   in `sync.js`). `gcal.js` and `gtasks.js` keep their own per-device run info in `localStorage`

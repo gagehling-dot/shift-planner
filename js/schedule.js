@@ -1,10 +1,10 @@
 // Turns stored shifts and blocks into what a single day looks like:
-// busy segments (including night shifts carried over from the day before)
+// busy segments (including night shifts and late events carried over from the day before)
 // and the free gaps between them.
-import { addDays, iso, parse, toMin } from './dates.js';
+import { addDays, endMin, iso, parse, toMin } from './dates.js';
 import { berlinHoliday } from './holidays.js';
 
-const crossesMidnight = (s) => toMin(s.end) <= toMin(s.start);
+const crossesMidnight = (s) => endMin(s) >= 1440;
 
 // A month counts as "entered" once it has at least one shift, day off or vacation day.
 export const monthEntered = (state, dateStr) => {
@@ -96,24 +96,15 @@ export function shiftsOn(state, dateStr) {
 export function daySegments(state, dateStr) {
   const prev = iso(addDays(parse(dateStr), -1));
   const segs = [];
-  const candidates = [...shiftsOn(state, prev), ...shiftsOn(state, dateStr)];
-
-  for (const s of candidates) {
-    const st = toMin(s.start);
-    const en = toMin(s.end);
-    const crosses = en <= st;
-    if (s.date === dateStr) {
-      segs.push({ kind: 'shift', item: s, start: st, end: crosses ? 1440 : en, continues: crosses });
-    } else if (s.date === prev && crosses && en > 0) {
-      segs.push({ kind: 'shift', item: s, start: 0, end: en, continued: true });
-    }
-  }
-
-  for (const b of blocksOn(state, dateStr)) {
-    const st = toMin(b.start);
-    let en = toMin(b.end);
-    if (en <= st) en = 1440; // blocks stay within one day
-    segs.push({ kind: 'block', item: b, start: st, end: en });
+  // What runs past midnight fills this day to the end and the next one from 0:00 on.
+  const add = (kind, item) => {
+    const end = endMin(item);
+    if (item.date === dateStr) segs.push({ kind, item, start: toMin(item.start), end: Math.min(end, 1440), continues: end > 1440 });
+    else if (end > 1440) segs.push({ kind, item, start: 0, end: end - 1440, continued: true });
+  };
+  for (const d of [prev, dateStr]) {
+    for (const s of shiftsOn(state, d)) add('shift', s);
+    for (const b of blocksOn(state, d)) add('block', b);
   }
 
   return segs.sort((a, b) => a.start - b.start || b.end - a.end);

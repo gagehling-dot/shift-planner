@@ -20,7 +20,7 @@
 import { getState, update, uid, shiftType, blockType, locationName, locationColor } from './store.js';
 import { api, hasScope, requestScope, onScopeAnswer, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { autoNormal, shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
-import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
+import { addDays, endMin, endTime, iso, parse, today, toMin, fromMin } from './dates.js';
 import { berlinHoliday } from './holidays.js';
 import { googleReminders } from './reminders.js';
 import { readRule } from './rrule.js';
@@ -91,7 +91,7 @@ function desiredEvents(s) {
   for (const ds of days) {
     for (const x of shiftsOn(s, ds)) {
       if (x.auto && s.settings.gcalNormal === false) continue;
-      const overnight = toMin(x.end) <= toMin(x.start);
+      const overnight = endMin(x) >= 1440;
       out.set(`s:${x.id}`, {
         summary: shiftType(x.typeId).name,
         location: locationName(x.locationId) || '',
@@ -102,14 +102,14 @@ function desiredEvents(s) {
       });
     }
     for (const b of blocksOn(s, ds)) {
-      const overnight = toMin(b.end) <= toMin(b.start);
+      const end = endMin(b);
       // A planned task's event takes the task's reminders unless it has its own.
       const rem = b.reminders ?? (b.taskId ? s.tasks.find((t) => t.id === b.taskId)?.reminders : undefined);
       out.set(`b:${b.id}`, {
         summary: blockLabel(b),
         location: b.place || '',
         description: b.info || '',
-        start: timed(ds, b.start), end: timed(overnight ? nextDay(ds) : ds, overnight ? '00:00' : b.end),
+        start: timed(ds, b.start), end: timed(end >= 1440 ? nextDay(ds) : ds, endTime(end)),
         colorId: nearestColor(blockType(b.typeId).color),
         ...alerts(rem, b.start),
       });
@@ -261,11 +261,14 @@ const exDates = (g) => (g.recurrence || []).filter((x) => x.startsWith('EXDATE')
   .map((v) => v.replace(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z?))?$/, (_, y, m, d, hh, mi, ss, z) => (hh ? `${y}-${m}-${d}T${hh}:${mi}:${ss}${z}` : `${y}-${m}-${d}`)))
   .map((v) => edge(v.includes('T') ? { dateTime: v } : { date: v }).date);
 
-// Start/end as planner times. Events stay within their first day (except shifts, which may run overnight).
+// Start/end as planner times. Both may run past midnight; an event of 24 hours or more is cut at its first
+// midnight, and one without a length gets 15 minutes (the same start and end would mean 24 hours).
 function times(g, shift = false) {
   const a = edge(g.start);
   const b = edge(g.end);
-  const end = b.date === a.date ? b.hm : shift && b.date === nextDay(a.date) ? b.hm : '00:00';
+  let end = '00:00';
+  if (b.date === a.date) end = shift || b.hm > a.hm ? b.hm : endTime(toMin(a.hm) + 15);
+  else if (b.date === nextDay(a.date) && (shift || b.hm < a.hm)) end = b.hm;
   return { date: a.date, start: a.hm, end };
 }
 

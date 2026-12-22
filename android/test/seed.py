@@ -36,6 +36,8 @@ event(main, 'Call patient', 6, '09:00', '09:45', color=B)
 event(main, 'Spätdienst', 1, '12:00', '20:00', 'Lichtenrade')
 event(main, 'Nachtdienst', 1, '20:00', '08:00', 'Lichtenrade', 1)
 event(main, 'Family dinner', 2, '18:00', '22:00', color=P)
+event(main, 'Party', 4, '22:00', '01:00', color=P, over=1)  # runs past midnight
+event(main, 'Late trip', 6, '22:00', '08:00', color=G, over=1) # and into the hours shown
 event(main, 'Brunch', 4, '11:00', '13:00', color=P)
 event(main, 'Tagedienst', 5, '08:00', '20:00', 'Lichtenrade')
 event(main, 'Call', 6, '10:00', '10:15', color=B)        # very short, on top of a normal day

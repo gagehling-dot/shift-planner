@@ -1,7 +1,7 @@
 // Tasks panel beside the week: a to-do list you can drag onto free time.
 // With Google Tasks switched on (Settings → Sync), this list and Google's stay in step.
 import { getState, update, uid, blockType } from './store.js';
-import { fmtDur, parse, iso, today, addDays, toMin, fromMin } from './dates.js';
+import { fmtDur, parse, iso, today, addDays, toMin, fromMin, endTime } from './dates.js';
 import { h } from './ui.js';
 import { reminderButton } from './reminders.js';
 import { removeWithUndo } from './undo.js';
@@ -125,8 +125,8 @@ export function taskDialog(task, { onPlace, title: preset = '' } = {}) {
       // A planned task moves along when its date or time changes.
       const b = st.blocks.find((x) => x.id === planned?.id);
       if (b && vals.due && vals.time && (vals.due !== before.due || vals.time !== before.time || vals.minutes !== Number(before.minutes))) {
-        const start = Math.min(toMin(vals.time), 1440 - vals.minutes);
-        Object.assign(b, { date: vals.due, start: fromMin(start), end: fromMin(start + vals.minutes) });
+        const start = toMin(vals.time);
+        Object.assign(b, { date: vals.due, start: fromMin(start), end: endTime(start + Math.min(vals.minutes, 1425)) });
       }
       if (b) Object.assign(b, { note: title, typeId: vals.typeId });
     });

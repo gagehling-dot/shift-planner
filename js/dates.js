@@ -33,6 +33,11 @@ export const toMin = (t) => {
 
 export const fromMin = (m) => (m >= 1440 ? '24:00' : `${pad(Math.floor(m / 60))}:${pad(m % 60)}`);
 
+// End of a shift or event in minutes. At or before its start means the next day, so it counts on past 1440.
+export const endMin = (x) => (toMin(x.end) <= toMin(x.start) ? toMin(x.end) + 1440 : toMin(x.end));
+// The other way round: minutes, also past midnight, as "HH:MM".
+export const endTime = (m) => fromMin(m % 1440);
+
 export const fmtDur = (m) => {
   const h = Math.floor(m / 60);
   const r = m % 60;
