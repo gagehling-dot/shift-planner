@@ -63,6 +63,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week).
   Sizes with buttons are widgets of their own: a click redraws all placed sizes of a widget, and one that fails blocks the others.
   Never take a size away from a widget kind in use.
+  Never rename or move the app: macOS keeps looking for the widget in the old place until `killall chronod` (or logging out and in).
   `BENCH=BENCH mac/build.sh` installs a version with example data for timing (no calendar access needed).
   Apps can't see an event's own colour on the Mac, so the hidden list also carries `titles` (event name → colour) and `kinds` (categories).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
