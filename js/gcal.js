@@ -18,7 +18,7 @@
 // dated last month: the widget can read it, but no normal days show up in Google Calendar or on the
 // phone's home screen, and nothing sends a reminder. That list only goes to Google, never back.
 import { getState, update, uid, shiftType, blockType, locationName, locationColor } from './store.js';
-import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
+import { api, hasScope, requestScope, onScopeAnswer, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { autoNormal, shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
 import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
 import { berlinHoliday } from './holidays.js';
@@ -607,14 +607,15 @@ export async function copyNow({ force = false } = {}) {
 // What would be copied (for checking), without contacting Google.
 export const previewEvents = () => [...desiredEvents(getState())].map(([key, b]) => ({ id: eventId(key), ...b }));
 
+function refused() {
+  local.message = 'Google Calendar access wasn’t allowed.';
+  saveLocal();
+  notifyStatus();
+}
 // Settings buttons (from a tap).
 export async function enableCalendar() {
   try {
-    if (!hasScope(CAL_SCOPE) && !(await requestScope(CAL_SCOPE))) {
-      local.message = 'Google Calendar access wasn’t allowed.';
-      saveLocal();
-      return notifyStatus();
-    }
+    if (!hasScope(CAL_SCOPE) && !(await requestScope(CAL_SCOPE))) return refused();
     update((st) => (st.settings.gcalOn = true));
     await copyNow({ force: true });
   } catch (e) {
@@ -639,6 +640,9 @@ export function setWidgetDays(on) {
   saveLocal();
   if (on) copyNow({ force: true });
 }
+
+// Back from Google's page after asking for this permission.
+onScopeAnswer(CAL_SCOPE, (granted) => (granted ? enableCalendar() : refused()));
 
 // After every Drive sync (i.e. after changes, on opening the app, every few minutes).
 let timer = null;

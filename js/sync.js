@@ -8,6 +8,7 @@
 // The copy from before is kept in this browser (SAFETY_KEY).
 import { getState, update, replaceAll, onLocalChange } from './store.js';
 import { mergeStates, countChanges } from './merge.js';
+import { helperOn, hasPass, forgetPass, goSignIn, backFromGoogle, renew } from './signin.js';
 
 const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
@@ -33,10 +34,12 @@ const saveBase = (data) => { try { localStorage.setItem(BASE_KEY, JSON.stringify
 const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 const setStatus = (next) => { status = { ...status, ...next }; listeners.forEach((l) => l()); };
 
-export const syncStatus = () => ({ ...status, connected: meta.connected, email: meta.email, choice });
+export const syncStatus = () => ({ ...status, connected: meta.connected, email: meta.email, choice, helper: helperOn(), stays: hasPass() });
 export const onSyncStatus = (fn) => listeners.add(fn);
 
-// ----- Google sign-in (Google Identity Services, token model) -----
+// ----- Google sign-in -----
+// With the sign-in helper (signin.js): once per device, then passes are renewed in the background.
+// Without it, or while it's down: Google's small window (Identity Services, token model), for an hour.
 let gisReady;
 function loadGis() {
   gisReady ||= new Promise((resolve, reject) => {
@@ -53,8 +56,27 @@ export const tokenValid = () => !!token && token.exp > Date.now() + 60_000;
 export const hasScope = (scope) => tokenValid() && (token.scope || '').split(' ').includes(scope);
 const wantedScopes = (extra) => [SCOPES, getState().settings.gcalOn ? CAL_SCOPE : '', getState().settings.gtasksOn ? TASKS_SCOPE : '', extra || ''].filter(Boolean).join(' ');
 
-// Must be called from a tap (Google opens a small sign-in window).
+const setToken = ({ token: value, expiresIn, scope }) => {
+  token = { token: value, exp: Date.now() + (Number(expiresIn) || 3600) * 1000, scope: scope || '' };
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+};
+let helperDown = false;
+let renewing = null; // several askers share one renewal
+// Makes sure there's a valid one-hour pass, without a tap if possible. Resolves false if you need to sign in.
+async function ensureToken() {
+  if (token && token.exp > Date.now() + 10 * 60_000) return true;
+  if (hasPass()) {
+    renewing ||= renew()
+      .then((r) => { if (r) setToken(r); helperDown = false; }, (e) => { helperDown = !e.gone; })
+      .finally(() => (renewing = null));
+    await renewing;
+  }
+  return tokenValid();
+}
+
+// Must be called from a tap (Google opens a small sign-in window, or its page if the helper is on).
 async function signIn(extraScope) {
+  if (helperOn() && !helperDown) await goSignIn({ clientId: CLIENT_ID, scope: wantedScopes(extraScope), email: meta.email, next: extraScope || 'connect' });
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
@@ -64,8 +86,7 @@ async function signIn(extraScope) {
       login_hint: meta.email || undefined,
       callback: (r) => {
         if (r.error) return reject(new Error(r.error_description || r.error));
-        token = { token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scope: r.scope || '' };
-        localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+        setToken({ token: r.access_token, expiresIn: r.expires_in, scope: r.scope });
         resolve();
       },
       error_callback: (e) => reject(new Error(e?.type === 'popup_closed' ? 'Sign-in window was closed.' : e?.message || 'Sign-in failed.')),
@@ -84,10 +105,32 @@ export async function api(url, opts = {}) {
 }
 
 // Ask for one more permission (must be called from a tap). Resolves true if it was granted.
+// With the helper the page is left for Google's; onScopeAnswer then hears whether it was granted.
 export async function requestScope(scope) {
+  if ((await ensureToken()) && hasScope(scope)) return true;
   await signIn(scope);
   return hasScope(scope);
 }
+const scopeAnswers = new Map();
+export const onScopeAnswer = (scope, fn) => scopeAnswers.set(scope, fn);
+
+// Back from Google's sign-in page: get the passes, then carry on with what was started.
+async function finishSignIn({ next, finish }) {
+  setStatus({ state: 'syncing', message: '' });
+  try {
+    setToken(await finish());
+    helperDown = false;
+  } catch (e) {
+    helperDown = !!e.down; // then the next tap opens Google's small window instead
+    return setStatus({ state: meta.connected ? 'error' : 'off', message: e.message });
+  }
+  if (scopeAnswers.has(next)) await scopeAnswers.get(next)(hasScope(next));
+  return connect();
+}
+// Pressed Back on Google's page: the app may come back just as it was left.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && status.state === 'syncing' && !running) setStatus({ state: meta.connected ? 'paused' : 'off', message: '' });
+});
 // Run after each successful Drive sync (the calendar copy hooks in here).
 const afterSync = new Set();
 export const onSynced = (fn) => afterSync.add(fn);
@@ -141,12 +184,19 @@ export function waitingChanges() {
 // ----- the sync itself -----
 let running = null;
 let again = false;
+let retried = false; // a pass Google refused is renewed once, not over and over
 export function syncNow() {
   if (!meta.connected || choice) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (async () => {
-    if (!tokenValid()) { setStatus({ state: 'paused', message: '' }); return; }
+    if (!tokenValid() && !hasPass()) { setStatus({ state: 'paused', message: '' }); return; }
     setStatus({ state: 'syncing' });
+    const signedIn = await ensureToken();
+    if (!meta.connected) return; // disconnected in the meantime
+    if (!signedIn) {
+      setStatus(hasPass() ? { state: 'error', message: 'The sign-in helper couldn’t be reached.' } : { state: 'paused', message: '' });
+      return;
+    }
     try {
       const synced = meta.syncedAt || 0;
       const file = await findFile();
@@ -181,9 +231,11 @@ export function syncNow() {
         } else if (!base) saveBase(mine);
       }
       saveMeta();
+      retried = false;
       setStatus({ state: 'ok', at: Date.now(), message: '' });
       afterSync.forEach((fn) => fn());
     } catch (e) {
+      if (e.expired && hasPass() && !retried) { retried = true; again = true; }
       setStatus(e.expired ? { state: 'paused', message: '' } : { state: 'error', message: e instanceof TypeError ? 'Google couldn’t be reached.' : e.message });
     }
   })().finally(() => {
@@ -197,7 +249,7 @@ export function syncNow() {
 export async function connect() {
   try {
     setStatus({ state: 'syncing', message: '' });
-    if (!tokenValid()) await signIn();
+    if (!(await ensureToken())) await signIn();
     if (!meta.email) {
       const r = await api('https://www.googleapis.com/oauth2/v3/userinfo');
       meta.email = (await r.json()).email || '';
@@ -244,10 +296,12 @@ export async function resolveChoice(which) {
 }
 
 export function disconnect() {
-  if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.token, () => {});
+  // With the helper only this device forgets its pass: cancelling it at Google would sign out all your devices.
+  if (!helperOn() && token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.token, () => {});
   token = null;
   choice = null;
   meta = { connected: false };
+  forgetPass();
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(BASE_KEY);
   saveMeta();
@@ -273,4 +327,6 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('online', () => syncNow());
 setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 5 * 60_000);
-syncNow(); // on opening the app
+const returned = backFromGoogle();
+if (returned) setTimeout(() => finishSignIn(returned)); // once the calendar and tasks code is ready too
+else syncNow(); // on opening the app

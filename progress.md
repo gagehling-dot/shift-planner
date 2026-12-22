@@ -40,7 +40,10 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Initial version: shift-aware week, month and stats views
 
 ## In progress
-- (nothing recorded yet)
+- Sign-in helper, so Google sign-in lasts longer than an hour: helper and app side are built and tested with a fake Google, but
+  switched off (`HELPER_URL` in `js/signin.js` is empty). Still to do: choose the provider (maybe the one already used for another
+  project, as a separate project; else free Cloudflare), Google Cloud settings (In production, return address, client secret),
+  set the three secrets, fill in `HELPER_URL`, test on the Pixel first. Then check after more than an hour, and again after 8 days
 
 ## Next up
 - Events that run past midnight (now cut at 00:00)

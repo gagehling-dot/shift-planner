@@ -9,7 +9,7 @@
 //   changed here       → the fingerprint differs from gHash
 //   changed in both    → Google's version wins
 import { getState, update, uid } from './store.js';
-import { api, hasScope, requestScope, TASKS_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
+import { api, hasScope, requestScope, onScopeAnswer, TASKS_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { iso, addDays, today } from './dates.js';
 
 const BASE = 'https://tasks.googleapis.com/tasks/v1';
@@ -172,14 +172,15 @@ export async function syncTasks() {
   }
 }
 
+function refused() {
+  local.message = 'Google Tasks access wasn’t allowed.';
+  saveLocal();
+  notifyStatus();
+}
 // Settings buttons (from a tap).
 export async function enableTasks() {
   try {
-    if (!hasScope(TASKS_SCOPE) && !(await requestScope(TASKS_SCOPE))) {
-      local.message = 'Google Tasks access wasn’t allowed.';
-      saveLocal();
-      return notifyStatus();
-    }
+    if (!hasScope(TASKS_SCOPE) && !(await requestScope(TASKS_SCOPE))) return refused();
     // The example tasks were only placeholders until Google Tasks is connected.
     update((st) => { st.settings.gtasksOn = true; st.tasks = st.tasks.filter((t) => !t.demo); });
     await syncTasks();
@@ -200,6 +201,9 @@ export function disableTasks() {
   saveLocal();
   notifyStatus();
 }
+
+// Back from Google's page after asking for this permission.
+onScopeAnswer(TASKS_SCOPE, (granted) => (granted ? enableTasks() : refused()));
 
 // After every Drive sync (after changes, on opening the app, every few minutes).
 let timer = null;

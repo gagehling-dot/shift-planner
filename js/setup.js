@@ -105,7 +105,7 @@ function googleCard(s) {
   const waiting = n ? `${n} change${n === 1 ? ' is' : 's are'} only on this device` : '';
   const statusText = {
     off: '', syncing: 'Syncing…', ok: `✓ Synced ${ago(st.at)}`, choose: '',
-    paused: waiting ? `⚠ ${waiting}. Tap “Sync now” to sign in and send ${n === 1 ? 'it' : 'them'}.` : 'Google signs you out after about an hour. Tap “Sync now” to sign in again.',
+    paused: waiting ? `⚠ ${waiting}. Tap “Sync now” to sign in and send ${n === 1 ? 'it' : 'them'}.` : st.helper ? 'Tap “Sync now” to sign in. After that this device stays signed in.' : 'Google signs you out after about an hour. Tap “Sync now” to sign in again.',
     error: `⚠ ${st.message}${waiting ? ` ${waiting}.` : ''}`,
   }[st.state];
 
@@ -128,6 +128,8 @@ function googleCard(s) {
             h('button', { class: 'btn', disabled: st.state === 'syncing', onclick: () => connect() }, 'Sync now'),
             h('button', { class: 'btn', onclick: () => confirm('Stop syncing on this device? Your data stays here and in Google Drive.') && disconnect() }, 'Disconnect'))),
         h('p', { class: 'muted small' }, 'Changes sync automatically on every device where you’re connected. Your data is kept in a hidden file in your own Google Drive that only this app can see.'),
+        st.stays ? h('p', { class: 'muted small' }, '🔒 This device stays signed in. Lost a device? ',
+          h('a', { href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener' }, 'Remove the app’s access in Google'), ' to sign out everywhere.') : null,
         tasksSection(ago),
         calendarSection(st, ago)]
       : [h('p', { class: 'muted' }, 'Connect your Google account to have the same shifts, events and tasks on your phone and computer.'),

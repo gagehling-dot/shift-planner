@@ -6,8 +6,10 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 ## Stack
 - Plain HTML/CSS + vanilla JavaScript ES modules. **No framework, no build step, no npm.**
 - All state in the browser (`localStorage`), synced across devices via a hidden file in the
-  user's Google Drive (appdata). No backend server.
-- Google APIs called directly from the browser (Google Identity Services token model).
+  user's Google Drive (appdata). No backend server, except a tiny optional sign-in helper (`helper/worker.js`)
+  that only renews the Google sign-in. It stores nothing and never sees planner data.
+- Google APIs called directly from the browser. Sign-in: with the helper once per device, without it Google's
+  small window (Identity Services token model) every hour.
 - Repo: github.com/gagehling-dot/shift-planner, branch `main`. The live site is served from GitHub;
   `sw.js` gives offline support there (not on localhost).
 
@@ -31,6 +33,10 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
 - `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
 - `js/merge.js` – combines two devices' changes item by item. `js/rrule.js` – calendar repeat rules → planner repeats.
+- `js/signin.js` – staying signed in: Google's sign-in page and back, renewing through the helper. `HELPER_URL` is the
+  helper's address; `''` switches it off (always off on localhost).
+- `helper/worker.js` – the sign-in helper, one file, pasted at the hosting provider by hand (GitHub Pages can't run it; pushing
+  doesn't update it). Its secrets `GOOGLE_SECRET`, `LOCK_KEY`, `ALLOWED_EMAIL` live only there, never in the repo.
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link,
   plus the hidden normal-days list for the phone widget (one way).
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
