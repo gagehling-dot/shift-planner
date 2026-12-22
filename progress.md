@@ -41,8 +41,8 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## In progress
 - Sign-in helper, so Google sign-in lasts longer than an hour: running on Cloudflare (`shift-planner-signin`, secrets set), Google app is
-  "In production", app side switched on. Still to do: sign in once on the Pixel and the Mac; check after more than an hour that
-  it syncs without a tap, and again after 8 days. If it fails on the phone: set `HELPER_URL` in `js/signin.js` to `''`
+  "In production", app side switched on. The first real sign-in worked (22 Dec 2026). Still to do: the same on
+  the other device; check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
 - Events that run past midnight (now cut at 00:00)
