@@ -27,9 +27,10 @@ import java.util.Locale;
 /** The home-screen widget: three tabs (Next, 5 days, Month), with ‹ › to look further. */
 public class PlannerWidget extends AppWidgetProvider {
     static final String APP_URL = "https://gagehling-dot.github.io/shift-planner/#day";
-    private static final String MOVE = "app.shiftplanner.widget.MOVE", TICK = "app.shiftplanner.widget.TICK", TAB = "app.shiftplanner.widget.TAB";
+    private static final String MOVE = "app.shiftplanner.widget.MOVE", TICK = "app.shiftplanner.widget.TICK", TAB = "app.shiftplanner.widget.TAB", NOTHING = "app.shiftplanner.widget.NOTHING";
     private static final int NEXT = 0, FIVE = 1, MONTH = 2;
     private static final int[] TABS = { R.id.tab_next, R.id.tab_days, R.id.tab_month };
+    private static final int[] QUIET = { R.id.summary, R.id.tabs, R.id.footer, R.id.guard_top, R.id.guard_bottom }; // taps here do nothing
     private static final String[] NAMES = { "Next", "5 days", "Month" };
     private static final int BACK = 21, AHEAD = 170; // the calendar holds 4 weeks back to 6 months ahead
 
@@ -119,6 +120,9 @@ public class PlannerWidget extends AppWidgetProvider {
         visible(v, R.id.grid, ok && tab != NEXT);
         visible(v, R.id.tabs, ok);
         visible(v, R.id.footer, ok && tab != NEXT);
+        visible(v, R.id.guard_top, ok && tab != NEXT);
+        visible(v, R.id.guard_bottom, ok && tab != NEXT);
+        visible(v, R.id.bottom_space, !ok || tab == NEXT);
         visible(v, R.id.today, off != 0);
         if (ok) {
             v.setTextViewText(R.id.summary, summary(data, today, now));
@@ -127,7 +131,7 @@ public class PlannerWidget extends AppWidgetProvider {
                 if (t == tab) name.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 v.setTextViewText(TABS[t], name);
                 v.setColor(TABS[t], "setTextColor", t == tab ? R.color.ink : R.color.muted);
-                v.setInt(TABS[t], "setBackgroundResource", t == tab ? R.drawable.tab_on : 0);
+                v.setInt(TABS[t], "setBackgroundResource", t == tab ? R.drawable.tab_on : R.drawable.tab_off);
                 v.setContentDescription(TABS[t], NAMES[t] + (t == tab ? ", selected" : ""));
                 Intent go = new Intent(c, PlannerWidget.class).setAction(TAB).setData(Uri.parse("tab:" + id + "/" + t)).putExtra("id", id).putExtra("tab", t);
                 v.setOnClickPendingIntent(TABS[t], PendingIntent.getBroadcast(c, 0, go, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
@@ -135,6 +139,8 @@ public class PlannerWidget extends AppWidgetProvider {
             Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(APP_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             PendingIntent app = PendingIntent.getActivity(c, 2, open, PendingIntent.FLAG_IMMUTABLE);
             v.setOnClickPendingIntent(android.R.id.background, app);
+            PendingIntent nothing = PendingIntent.getBroadcast(c, 4, new Intent(c, PlannerWidget.class).setAction(NOTHING), PendingIntent.FLAG_IMMUTABLE);
+            for (int view : QUIET) v.setOnClickPendingIntent(view, nothing);
             if (empty) v.setTextViewText(R.id.message, "Nothing planned in the next 30 days");
             if (rows != null) {
                 v.setRemoteAdapter(R.id.next, rows);
@@ -144,7 +150,9 @@ public class PlannerWidget extends AppWidgetProvider {
         } else {
             v.setTextViewText(R.id.summary, "");
             v.setTextViewText(R.id.message, data.problem);
-            v.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(c, 3, new Intent(c, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE));
+            PendingIntent setup = PendingIntent.getActivity(c, 3, new Intent(c, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(android.R.id.background, setup);
+            v.setOnClickPendingIntent(R.id.summary, setup);
         }
         m.updateAppWidget(id, v);
     }
@@ -160,7 +168,7 @@ public class PlannerWidget extends AppWidgetProvider {
         if (h < 200) h = 380;
         float dp = c.getResources().getDisplayMetrics().density;
         // What's left for the picture: see the paddings and fixed heights in layout/widget.xml.
-        int pw = Math.round((w - 24) * dp), ph = Math.round((h - 126) * dp);
+        int pw = Math.round((w - 24) * dp), ph = Math.round((h - 128) * dp);
         // Both versions go along, so the widget switches together with the phone's dark mode.
         Icon[] both = new Icon[2];
         for (int k = 0; k < 2; k++) {

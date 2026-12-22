@@ -14,7 +14,7 @@
                 android:textSize="11.5dp" android:textColor="@color/detail" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
         <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp"
-            android:background="@drawable/tab_on" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
+            android:background="@drawable/count" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
             android:textSize="11.5dp" android:textFontWeight="600" android:textColor="@color/sage_ink" android:maxLines="1" />
     </LinearLayout>
 </LinearLayout>

@@ -1,2 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@color/tab_on" /><corners android:radius="13dp" /></shape>
+<!-- Drawn smaller than the view, so the area that takes taps is bigger than what you see. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="3dp" android:insetTop="9dp" android:insetRight="3dp" android:insetBottom="11dp">
+    <shape><solid android:color="@color/tab_on" /><corners android:radius="14dp" /></shape>
+</inset>

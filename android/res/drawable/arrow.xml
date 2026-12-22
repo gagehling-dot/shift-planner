@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn smaller than the view, so the area that takes taps is bigger than what you see. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="3dp" android:insetTop="6dp" android:insetRight="3dp" android:insetBottom="8dp">
+    <shape><solid android:color="@color/track" /><corners android:radius="17dp" /></shape>
+</inset>
