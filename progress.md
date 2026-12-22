@@ -3,7 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
-- Android widget: two shifts on one day are stacked in Month; dark mode with the phone, events lie on top of shifts, longer names fit, the top line counts the free time still left today
+- Android widget: two shifts on one day are stacked in Month; dark mode with the phone (blue-grey, bright shift bars; a green-grey version was disliked), events lie on top of shifts, longer names fit, the top line counts the free time still left today
 - Android widget with three tabs: Next (30 days, without normal days), 5 days (free hours, now line), Month (roster with codes and dots); follows calendar changes. Tested on an emulator
 - The hidden normal-days list also carries the widget's colours, shift codes, holidays and free-time hours
 - Normal days for the phone widget: a switch in Settings → Sync saves them as a hidden list in a second Google calendar (one event dated last month), without events or reminders

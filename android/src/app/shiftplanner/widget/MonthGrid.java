@@ -89,7 +89,7 @@ final class MonthGrid extends Pen {
         fill.setColor(pal.shift(color));
         c.drawRoundRect(new RectF(left, top, right, top + height), 4.5f * dp, 4.5f * dp, fill);
         float size = Math.min(10, height / dp * .75f);
-        write(s, (left + right) / 2, top + height / 2 + size * .36f * dp, size, pal.ink, true, Paint.Align.CENTER, right - left);
+        write(s, (left + right) / 2, top + height / 2 + size * .36f * dp, size, pal.onShift(), true, Paint.Align.CENTER, right - left);
     }
 
     /** The month in words, for screen readers. */

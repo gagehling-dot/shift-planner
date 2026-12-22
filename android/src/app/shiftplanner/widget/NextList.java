@@ -53,7 +53,8 @@ final class NextList {
                 v.setTextViewText(R.id.time, when);
                 v.setTextViewText(R.id.title, i.title);
                 v.setTextViewText(R.id.details, details);
-                v.setColorInt(R.id.title, "setTextColor", i.shift ? Pen.LIGHT.ink : Pen.LIGHT.title(i.color), i.shift ? Pen.DARK.ink : Pen.DARK.title(i.color));
+                v.setColorInt(R.id.title, "setTextColor", i.shift ? Pen.LIGHT.onShift() : Pen.LIGHT.title(i.color), i.shift ? Pen.DARK.onShift() : Pen.DARK.title(i.color));
+                v.setColorInt(R.id.details, "setTextColor", Pen.LIGHT.detail, i.shift ? Pen.DARK.onShiftDetail() : Pen.DARK.detail);
                 v.setColorStateList(R.id.card, "setBackgroundTintList", ColorStateList.valueOf(i.shift ? Pen.LIGHT.shift(i.color) : Pen.LIGHT.event(i.color)),
                     ColorStateList.valueOf(i.shift ? Pen.DARK.shift(i.color) : Pen.DARK.event(i.color)));
                 v.setColorInt(R.id.edge, "setBackgroundColor", i.shift ? 0 : Pen.LIGHT.edge(i.color), i.shift ? 0 : Pen.DARK.edge(i.color));

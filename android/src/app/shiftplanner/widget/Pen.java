@@ -18,18 +18,25 @@ class Pen {
             column = c[7]; columnToday = c[8]; holiday = c[9]; line = c[10]; now = c[11];
         }
 
-        // Dark mode lifts the app's colours a little, or dark blue shifts would vanish into the background.
-        private static int lift(int c) { return mix(c, 0xffffffff, .72f); }
-        int shift(int c) { return dark ? mix(lift(c), card, .5f) : mix(c, 0xfff4f2ee, .34f); }
-        int event(int c) { return dark ? mix(lift(c), card, .34f) : mix(c, card, .15f); }
+        // Dark mode: shifts are bright bars with dark letters, events dark tints with bright letters.
+        private static int lift(int c) {
+            float[] hsv = new float[3];
+            android.graphics.Color.colorToHSV(c, hsv);
+            hsv[1] = Math.min(1, hsv[1] * 1.25f);
+            return mix(android.graphics.Color.HSVToColor(hsv), 0xffffffff, .54f);
+        }
+        int shift(int c) { return dark ? lift(c) : mix(c, 0xfff4f2ee, .34f); }
+        int event(int c) { return dark ? mix(c, card, .5f) : mix(c, card, .15f); }
         int edge(int c) { return dark ? lift(c) : mix(c, card, .55f); }
-        int title(int c) { return dark ? mix(c, 0xffffffff, .35f) : mix(c, ink, .45f); }
+        int title(int c) { return dark ? mix(c, 0xffffffff, .12f) : mix(c, ink, .45f); }
+        int onShift() { return dark ? 0xff10151f : ink; }
+        int onShiftDetail() { return dark ? 0xff1c2433 : detail; }
     }
 
     static final Palette LIGHT = new Palette(false, 0xfffbfaf7, 0xff2f3633, 0xff69716c, 0xffa9aea9, 0xff3c4542, 0xff3f6553, 0xff5b8a72,
         0xfff3f1ec, 0xffe7ece5, 0xffe6e2da, 0xffe6e2da, 0xffc0675e);
-    static final Palette DARK = new Palette(true, 0xff2d3633, 0xfff0f2ef, 0xffb0b9b3, 0xff89938d, 0xffdbe0dc, 0xffb5dac5, 0xff8fc4a8,
-        0xff38423f, 0xff405048, 0xff4b5551, 0xff4c5653, 0xfff0998e);
+    static final Palette DARK = new Palette(true, 0xff1c2230, 0xfff4f6fa, 0xffb4bccb, 0xff7f8899, 0xffdfe4ee, 0xffb3ccff, 0xff8ab4f8,
+        0xff2b3344, 0xff35415a, 0xff475169, 0xff414b60, 0xffff9d8f);
 
     static final Typeface PLAIN = Typeface.SANS_SERIF, BOLD = Typeface.create(Typeface.SANS_SERIF, 600, false),
         NARROW = Typeface.create(Typeface.create("sans-serif-condensed", Typeface.NORMAL), 600, false);

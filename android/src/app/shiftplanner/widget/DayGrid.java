@@ -86,7 +86,7 @@ final class DayGrid extends Pen {
                 if (e.top - from >= 12 * dp) { to = e.top; break; }
                 from = e.bottom + dp;
             }
-            label(data, d, p, r.left + 4 * dp, from, Math.max(to, from), r.right - r.left - 5 * dp, pal.ink);
+            label(data, d, p, r.left + 4 * dp, from, Math.max(to, from), r.right - r.left - 5 * dp, pal.onShift());
         }
         for (Placed p : events) {
             boolean over = shifts.stream().anyMatch(s -> s.top < p.bottom && s.bottom > p.top);
@@ -144,7 +144,7 @@ final class DayGrid extends Pen {
         if (bottom - base < 12.5f * dp) return;
         String when = before(data, d, p) ? "to " + clock(data.minuteOn(d, p.item.end)) : after(data, d, p) ? "from " + clock(data.minuteOn(d, p.item.begin))
             : clock(data.minuteOn(d, p.item.begin)) + "–" + clock(data.minuteOn(d, p.item.end));
-        write(when, x, base + 11 * dp, width(when, 9.5f, PLAIN) > max ? 8.5f : 9.5f, pal.detail, PLAIN, Paint.Align.LEFT, max);
+        write(when, x, base + 11 * dp, width(when, 9.5f, PLAIN) > max ? 8.5f : 9.5f, p.item.shift ? pal.onShiftDetail() : pal.detail, PLAIN, Paint.Align.LEFT, max);
     }
 
     // Side by side when plans overlap.
