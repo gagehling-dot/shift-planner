@@ -13,16 +13,16 @@ import java.util.Locale;
 
 /** Draws the Month tab: a roster with shift codes, Urlaub, home office and dots for other plans. */
 final class MonthGrid extends Pen {
-    private static final int CELL = 0xfff1efea, HOLIDAY = 0xffe6e2da, URLAUB = 0xff14b8a6, PALE = 0xffa9aea9;
+    private static final int URLAUB = 0xff14b8a6;
 
-    private MonthGrid(Canvas c, float dp) { super(c, dp); }
+    private MonthGrid(Canvas c, float dp, Palette pal) { super(c, dp, pal); }
 
     static LocalDate firstCell(YearMonth m) { return m.atDay(1).minusDays(m.atDay(1).getDayOfWeek().getValue() - 1); }
     static LocalDate lastCell(YearMonth m) { return m.atEndOfMonth().plusDays(7 - m.atEndOfMonth().getDayOfWeek().getValue()); }
 
-    static Bitmap draw(PlannerData data, YearMonth month, LocalDate today, int w, int h, float dp) {
+    static Bitmap draw(PlannerData data, YearMonth month, LocalDate today, int w, int h, float dp, Palette pal) {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new MonthGrid(new Canvas(bmp), dp).paint(data, month, today, w, h);
+        new MonthGrid(new Canvas(bmp), dp, pal).paint(data, month, today, w, h);
         return bmp;
     }
 
@@ -31,28 +31,28 @@ final class MonthGrid extends Pen {
         int rows = (int) ((last.toEpochDay() - first.toEpochDay() + 1) / 7);
         float gap = 3 * dp, top = 38 * dp, cw = (w - 6 * gap - 2 * dp) / 7, ch = Math.min((h - top - dp - (rows - 1) * gap) / rows, 58 * dp);
         String title = DateTimeFormatter.ofPattern(month.getYear() == today.getYear() ? "MMMM" : "MMMM yyyy", Locale.UK).format(month);
-        write(title, 2 * dp, 14 * dp, 14, INK, true, Paint.Align.LEFT, w);
-        for (int n = 0; n < 7; n++) write("MTWTFSS".substring(n, n + 1), dp + n * (cw + gap) + cw / 2, 32 * dp, 10, MUTED, false, Paint.Align.CENTER, cw);
+        write(title, 2 * dp, 14 * dp, 14, pal.ink, true, Paint.Align.LEFT, w);
+        for (int n = 0; n < 7; n++) write("MTWTFSS".substring(n, n + 1), dp + n * (cw + gap) + cw / 2, 32 * dp, 10, pal.muted, false, Paint.Align.CENTER, cw);
 
         for (LocalDate d = first; !d.isAfter(last); d = d.plusDays(1)) {
             int n = (int) (d.toEpochDay() - first.toEpochDay());
             float x = dp + n % 7 * (cw + gap), y = top + n / 7 * (ch + gap);
             if (!YearMonth.from(d).equals(month)) {
-                write(String.valueOf(d.getDayOfMonth()), x + 4 * dp, y + 12 * dp, 10.5f, PALE, false, Paint.Align.LEFT, cw);
+                write(String.valueOf(d.getDayOfMonth()), x + 4 * dp, y + 12 * dp, 10.5f, pal.pale, false, Paint.Align.LEFT, cw);
                 continue;
             }
             RectF box = new RectF(x, y, x + cw, y + ch);
-            fill.setColor(data.holidays.contains(d.toString()) ? HOLIDAY : CELL);
+            fill.setColor(data.holidays.contains(d.toString()) ? pal.holiday : pal.column);
             c.drawRoundRect(box, 7 * dp, 7 * dp, fill);
             boolean isToday = d.equals(today);
             if (isToday) {
                 fill.setStyle(Paint.Style.STROKE);
                 fill.setStrokeWidth(2 * dp);
-                fill.setColor(ACCENT);
+                fill.setColor(pal.accent);
                 c.drawRoundRect(box, 7 * dp, 7 * dp, fill);
                 fill.setStyle(Paint.Style.FILL);
             }
-            write(String.valueOf(d.getDayOfMonth()), x + 4 * dp, y + 12 * dp, 10.5f, isToday ? SAGE_INK : INK, isToday, Paint.Align.LEFT, cw);
+            write(String.valueOf(d.getDayOfMonth()), x + 4 * dp, y + 12 * dp, 10.5f, isToday ? pal.sageInk : pal.ink, isToday, Paint.Align.LEFT, cw);
 
             // Only what starts on this day: a night shift belongs to its first day.
             List<PlannerData.Item> shifts = new ArrayList<>();
@@ -60,28 +60,28 @@ final class MonthGrid extends Pen {
             long a = data.millis(d, 0);
             for (PlannerData.Item i : data.on(d)) {
                 if (i.begin < a) continue;
-                if (i.shift) shifts.add(i); else if (dots.size() < 3) dots.add(i.color);
+                if (i.shift) shifts.add(i); else if (dots.size() < (cw < 42 * dp ? 2 : 3)) dots.add(i.color);
             }
             for (int k = 0; k < dots.size(); k++) {
-                fill.setColor(mix(dots.get(k), SURFACE, .85f));
-                c.drawCircle(x + cw - 6 * dp - (dots.size() - 1 - k) * 7 * dp, y + 8.5f * dp, 2.6f * dp, fill);
+                fill.setColor(pal.dark ? mix(dots.get(k), 0xffffffff, .75f) : mix(dots.get(k), pal.card, .85f));
+                c.drawCircle(x + cw - 6 * dp - (dots.size() - 1 - k) * 6.5f * dp, y + 8.5f * dp, 2.6f * dp, fill);
             }
             boolean urlaub = data.allDay("🌴 Urlaub", d), home = data.allDay("🏠 Home office", d);
             float chipTop = y + ch - 16 * dp;
-            if (home && ch > 42 * dp) write("🏠", x + cw / 2, chipTop - 3 * dp, 9.5f, INK, false, Paint.Align.CENTER, cw);
+            if (home && ch > 42 * dp) write("🏠", x + cw / 2, chipTop - 3 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
             if (urlaub) chip("🌴", URLAUB, x + 2 * dp, x + cw - 2 * dp, chipTop);
             else if (!shifts.isEmpty()) {
                 int many = Math.min(shifts.size(), 2);
                 float part = (cw - 4 * dp) / many;
                 for (int k = 0; k < many; k++) chip(data.code(shifts.get(k)), shifts.get(k).color, x + 2 * dp + k * part, x + 2 * dp + (k + 1) * part - (k < many - 1 ? dp : 0), chipTop);
-            } else if (home && ch <= 42 * dp) write("🏠", x + cw / 2, chipTop + 11 * dp, 9.5f, INK, false, Paint.Align.CENTER, cw);
+            } else if (home && ch <= 42 * dp) write("🏠", x + cw / 2, chipTop + 11 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
         }
     }
 
     private void chip(String s, int color, float left, float right, float top) {
-        fill.setColor(mix(color, BG, .34f));
+        fill.setColor(pal.shift(color));
         c.drawRoundRect(new RectF(left, top, right, top + 14 * dp), 4.5f * dp, 4.5f * dp, fill);
-        write(s, (left + right) / 2, top + 10.6f * dp, 10, INK, true, Paint.Align.CENTER, right - left);
+        write(s, (left + right) / 2, top + 10.6f * dp, 10, pal.ink, true, Paint.Align.CENTER, right - left);
     }
 
     /** The month in words, for screen readers. */

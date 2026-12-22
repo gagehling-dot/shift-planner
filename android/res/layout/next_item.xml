@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/row"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="5dp">
     <TextView android:id="@+id/time" android:layout_width="40dp" android:layout_height="wrap_content" android:gravity="end"
-        android:layout_marginEnd="7dp" android:textSize="11.5dp" android:textColor="#69716c" android:maxLines="1" />
+        android:layout_marginEnd="7dp" android:textSize="11.5dp" android:textColor="@color/muted" android:maxLines="1" />
     <LinearLayout android:id="@+id/card" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
         android:background="@drawable/box" android:clipToOutline="true" android:orientation="horizontal" android:gravity="center_vertical">
         <FrameLayout android:id="@+id/edge" android:layout_width="3dp" android:layout_height="match_parent" />
@@ -11,10 +11,10 @@
             <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textSize="13.5dp" android:textFontWeight="600" android:maxLines="1" android:ellipsize="end" />
             <TextView android:id="@+id/details" android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:textSize="11.5dp" android:textColor="#3c4542" android:maxLines="1" android:ellipsize="end" />
+                android:textSize="11.5dp" android:textColor="@color/detail" android:maxLines="1" android:ellipsize="end" />
         </LinearLayout>
         <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp"
             android:background="@drawable/tab_on" android:paddingStart="8dp" android:paddingEnd="8dp" android:paddingTop="2dp" android:paddingBottom="2dp"
-            android:textSize="11.5dp" android:textFontWeight="600" android:textColor="#3f6553" android:maxLines="1" />
+            android:textSize="11.5dp" android:textFontWeight="600" android:textColor="@color/sage_ink" android:maxLines="1" />
     </LinearLayout>
 </LinearLayout>

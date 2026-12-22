@@ -15,14 +15,13 @@ import java.util.Locale;
 final class DayGrid extends Pen {
     static final int DAYS = 5;
     private static final int FROM = 6 * 60, TO = 24 * 60; // hours shown
-    private static final int COLUMN = 0xfff3f1ec, COLUMN_TODAY = 0xffe7ece5, LINE = 0xffe6e2da, NOW = 0xffc0675e;
     private static final DateTimeFormatter WD = DateTimeFormatter.ofPattern("EEE", Locale.UK);
 
-    private DayGrid(Canvas c, float dp) { super(c, dp); }
+    private DayGrid(Canvas c, float dp, Palette pal) { super(c, dp, pal); }
 
-    static Bitmap draw(PlannerData data, LocalDate from, long now, int w, int h, float dp) {
+    static Bitmap draw(PlannerData data, LocalDate from, long now, int w, int h, float dp, Palette pal) {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        new DayGrid(new Canvas(bmp), dp).paint(data, from, now, w, h);
+        new DayGrid(new Canvas(bmp), dp, pal).paint(data, from, now, w, h);
         return bmp;
     }
 
@@ -33,38 +32,38 @@ final class DayGrid extends Pen {
         for (int n = 0; n < DAYS; n++) labels |= !data.dayLabel(from.plusDays(n)).isEmpty();
         float top = (labels ? 47 : 34) * dp, bottom = h - 18 * dp;
 
-        for (int hour = 9; hour < 24; hour += 3) write(String.valueOf(hour), left - 5 * dp, y(hour * 60, top, bottom) + 3.4f * dp, 9.5f, MUTED, false, Paint.Align.RIGHT, 99 * dp);
+        for (int hour = 9; hour < 24; hour += 3) write(String.valueOf(hour), left - 5 * dp, y(hour * 60, top, bottom) + 3.4f * dp, 9.5f, pal.muted, false, Paint.Align.RIGHT, 99 * dp);
 
         for (int n = 0; n < DAYS; n++) {
             LocalDate d = from.plusDays(n);
             boolean isToday = d.equals(today);
             float x = left + n * (col + gap), mid = x + col / 2;
-            write(WD.format(d), mid, 10 * dp, 10.5f, isToday ? SAGE_INK : MUTED, isToday, Paint.Align.CENTER, col);
-            write(String.valueOf(d.getDayOfMonth()), mid, 26 * dp, 14.5f, isToday ? SAGE_INK : INK, true, Paint.Align.CENTER, col);
+            write(WD.format(d), mid, 10 * dp, 10.5f, isToday ? pal.sageInk : pal.muted, isToday, Paint.Align.CENTER, col);
+            write(String.valueOf(d.getDayOfMonth()), mid, 26 * dp, 14.5f, isToday ? pal.sageInk : pal.ink, true, Paint.Align.CENTER, col);
             String label = data.dayLabel(d);
-            if (!label.isEmpty()) write(label, mid, 41 * dp, 9.5f, MUTED, false, Paint.Align.CENTER, col);
+            if (!label.isEmpty()) write(label, mid, 41 * dp, 9.5f, pal.muted, false, Paint.Align.CENTER, col);
 
             RectF box = new RectF(x, top, x + col, bottom);
             c.save();
             Path clip = new Path();
             clip.addRoundRect(box, 8 * dp, 8 * dp, Path.Direction.CW);
-            fill.setColor(isToday ? COLUMN_TODAY : COLUMN);
+            fill.setColor(isToday ? pal.columnToday : pal.column);
             c.drawPath(clip, fill);
             c.clipPath(clip);
-            fill.setColor(LINE);
+            fill.setColor(pal.line);
             for (int m : new int[] { 12 * 60, 18 * 60 }) c.drawRect(x, y(m, top, bottom), x + col, y(m, top, bottom) + dp, fill);
             items(data, d, x, col, top, bottom);
             if (isToday) {
                 int m = data.minuteOn(d, now);
                 if (m >= FROM) {
                     float ny = y(m, top, bottom);
-                    fill.setColor(NOW);
+                    fill.setColor(pal.now);
                     c.drawRect(x, ny - dp, x + col, ny + dp, fill);
                     c.drawCircle(x + 3 * dp, ny, 3 * dp, fill);
                 }
             }
             c.restore();
-            write(PlannerData.hours(data.free(d)), mid, h - 4 * dp, 11, SAGE_INK, true, Paint.Align.CENTER, col);
+            write(PlannerData.hours(data.free(d)), mid, h - 4 * dp, 11, pal.sageInk, true, Paint.Align.CENTER, col);
         }
     }
 
@@ -72,58 +71,80 @@ final class DayGrid extends Pen {
         return top + (bottom - top) * (minute - FROM) / (TO - FROM);
     }
 
-    private static final class Placed { PlannerData.Item item; int start, end, lane, lanes; }
+    private static final class Placed { PlannerData.Item item; int start, end, lane, lanes; float top, bottom; }
 
+    // Shifts fill the column; events lie on top of them, so neither gets squeezed.
     private void items(PlannerData data, LocalDate d, float x, float col, float top, float bottom) {
+        List<Placed> shifts = place(data, d, true, top, bottom), events = place(data, d, false, top, bottom);
+        for (Placed p : shifts) {
+            float lw = (col - 2 * dp) / p.lanes, left = x + dp + p.lane * lw;
+            RectF r = box(data, d, p, left, left + lw - (p.lane < p.lanes - 1 ? dp : 0), pal.shift(p.item.color));
+            // The name goes in the first part that no event covers.
+            float from = r.top, to = r.bottom;
+            for (Placed e : events) {
+                if (e.bottom <= from || e.top >= r.bottom) continue;
+                if (e.top - from >= 12 * dp) { to = e.top; break; }
+                from = e.bottom + dp;
+            }
+            label(data, d, p, r.left + 4 * dp, from, Math.max(to, from), r.right - r.left - 5 * dp, pal.ink);
+        }
+        for (Placed p : events) {
+            boolean over = shifts.stream().anyMatch(s -> s.top < p.bottom && s.bottom > p.top);
+            float start = x + (over ? 4 : 1) * dp, lw = (x + col - dp - start) / p.lanes, left = start + p.lane * lw;
+            float right = left + lw - (p.lane < p.lanes - 1 ? dp : 0);
+            if (over) { // a thin rim keeps it apart from the shift underneath
+                fill.setColor(pal.card);
+                c.drawRoundRect(new RectF(left - dp, p.top - dp, right + dp, p.bottom + dp), 6 * dp, 6 * dp, fill);
+            }
+            RectF r = box(data, d, p, left, right, pal.event(p.item.color));
+            label(data, d, p, r.left + 5 * dp, r.top, r.bottom, r.right - r.left - 5.5f * dp, pal.title(p.item.color));
+        }
+    }
+
+    private List<Placed> place(PlannerData data, LocalDate d, boolean shifts, float top, float bottom) {
         List<Placed> all = new ArrayList<>(), group = new ArrayList<>();
+        int least = shifts ? 15 : (int) Math.ceil(12 * dp * (TO - FROM) / (bottom - top)); // an event is always tall enough for its name
         int groupEnd = -1;
         for (PlannerData.Item i : data.on(d)) {
+            if (i.shift != shifts || data.minuteOn(d, i.end) <= FROM) continue; // over before the hours shown
             Placed p = new Placed();
             p.item = i;
-            p.start = Math.max(data.minuteOn(d, i.begin), FROM);
-            p.end = data.minuteOn(d, i.end);
-            if (p.end <= FROM) continue; // over before the hours shown
-            p.end = Math.max(p.end, p.start + 15);
+            p.start = Math.min(Math.max(data.minuteOn(d, i.begin), FROM), TO - least);
+            p.end = Math.max(data.minuteOn(d, i.end), p.start + least);
+            p.top = y(p.start, top, bottom) + .5f * dp;
+            p.bottom = y(p.end, top, bottom) - .5f * dp;
             if (p.start >= groupEnd) { lanes(group); group = new ArrayList<>(); }
             groupEnd = Math.max(groupEnd, p.end);
             group.add(p);
             all.add(p);
         }
         lanes(group);
-        for (Placed p : all) {
-            float lw = (col - 2 * dp) / p.lanes, lx = x + dp + p.lane * lw;
-            float a = y(p.start, top, bottom), b = Math.min(Math.max(y(p.end, top, bottom), a + 5 * dp), bottom);
-            boolean before = data.millis(d, 0) > p.item.begin, after = p.item.end > data.millis(d.plusDays(1), 0);
-            RectF r = new RectF(lx, a + .5f * dp, lx + lw - (p.lane < p.lanes - 1 ? dp : 0), b - .5f * dp);
-            float rt = before ? 0 : 6 * dp, rb = after ? 0 : 6 * dp;
-            Path shape = new Path();
-            shape.addRoundRect(r, new float[] { rt, rt, rt, rt, rb, rb, rb, rb }, Path.Direction.CW);
-            int col1 = p.item.color;
-            c.save();
-            c.clipPath(shape);
-            c.drawColor(p.item.shift ? mix(col1, BG, .34f) : mix(col1, SURFACE, .15f));
-            if (!p.item.shift) { fill.setColor(mix(col1, SURFACE, .55f)); c.drawRect(r.left, r.top, r.left + 2.5f * dp, r.bottom, fill); }
-            float tx = r.left + (p.item.shift ? 4 : 5.5f) * dp, tw = r.right - tx - dp;
-            if (r.height() >= 10 * dp && tw > 12 * dp) {
-                float base = r.top + Math.min(11 * dp, r.height() / 2 + 3.6f * dp);
-                String name = shortName(p.item);
-                int ink = p.item.shift ? INK : mix(col1, INK, .45f);
-                // A long name goes on a second line if there's room, split at a space.
-                text.setTypeface(BOLD);
-                text.setTextSize(10.5f * dp);
-                int cut = r.height() >= 36 * dp && text.measureText(name) > tw ? name.lastIndexOf(' ', text.breakText(name, true, tw, null)) : -1;
-                if (cut > 0) {
-                    write(name.substring(0, cut), tx, base, 10.5f, ink, true, Paint.Align.LEFT, tw);
-                    base += 11.5f * dp;
-                    name = name.substring(cut + 1);
-                }
-                write(name, tx, base, 10.5f, ink, true, Paint.Align.LEFT, tw);
-                String when = before ? "to " + clock(data.minuteOn(d, p.item.end)) : after ? "from " + clock(p.start)
-                    : clock(data.minuteOn(d, p.item.begin)) + "–" + clock(data.minuteOn(d, p.item.end));
-                if (r.height() >= 24 * dp) write(when, tx, base + 11 * dp, 9.5f, 0xff3c4542, false, Paint.Align.LEFT, tw);
-            }
-            c.restore();
-        }
+        return all;
+    }
+
+    private static boolean before(PlannerData data, LocalDate d, Placed p) { return p.item.begin < data.millis(d, 0); }
+    private static boolean after(PlannerData data, LocalDate d, Placed p) { return p.item.end > data.millis(d.plusDays(1), 0); }
+
+    private RectF box(PlannerData data, LocalDate d, Placed p, float left, float right, int color) {
+        RectF r = new RectF(left, p.top, right, p.bottom);
+        float rt = before(data, d, p) ? 0 : 5 * dp, rb = after(data, d, p) ? 0 : 5 * dp;
+        Path shape = new Path();
+        shape.addRoundRect(r, new float[] { rt, rt, rt, rt, rb, rb, rb, rb }, Path.Direction.CW);
+        c.save();
+        c.clipPath(shape);
+        c.drawColor(color);
+        if (!p.item.shift) { fill.setColor(pal.edge(p.item.color)); c.drawRect(r.left, r.top, r.left + 2.5f * dp, r.bottom, fill); }
+        c.restore();
+        return r;
+    }
+
+    private void label(PlannerData data, LocalDate d, Placed p, float x, float top, float bottom, float max, int color) {
+        if (bottom - top < 9 * dp || max < 10 * dp) return;
+        float base = name(shortName(p.item), x, top, bottom - top, color, max);
+        if (bottom - base < 12.5f * dp) return;
+        String when = before(data, d, p) ? "to " + clock(data.minuteOn(d, p.item.end)) : after(data, d, p) ? "from " + clock(data.minuteOn(d, p.item.begin))
+            : clock(data.minuteOn(d, p.item.begin)) + "–" + clock(data.minuteOn(d, p.item.end));
+        write(when, x, base + 11 * dp, width(when, 9.5f, PLAIN) > max ? 8.5f : 9.5f, pal.detail, PLAIN, Paint.Align.LEFT, max);
     }
 
     // Side by side when plans overlap.

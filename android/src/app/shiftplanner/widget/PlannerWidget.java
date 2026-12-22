@@ -10,11 +10,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Typeface;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -126,7 +126,7 @@ public class PlannerWidget extends AppWidgetProvider {
                 SpannableStringBuilder name = new SpannableStringBuilder(NAMES[t]);
                 if (t == tab) name.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 v.setTextViewText(TABS[t], name);
-                v.setTextColor(TABS[t], t == tab ? Pen.INK : Pen.MUTED);
+                v.setColor(TABS[t], "setTextColor", t == tab ? R.color.ink : R.color.muted);
                 v.setInt(TABS[t], "setBackgroundResource", t == tab ? R.drawable.tab_on : 0);
                 v.setContentDescription(TABS[t], NAMES[t] + (t == tab ? ", selected" : ""));
                 Intent go = new Intent(c, PlannerWidget.class).setAction(TAB).setData(Uri.parse("tab:" + id + "/" + t)).putExtra("id", id).putExtra("tab", t);
@@ -161,7 +161,13 @@ public class PlannerWidget extends AppWidgetProvider {
         float dp = c.getResources().getDisplayMetrics().density;
         // What's left for the picture: see the paddings and fixed heights in layout/widget.xml.
         int pw = Math.round((w - 24) * dp), ph = Math.round((h - 126) * dp);
-        v.setImageViewBitmap(R.id.grid, tab == MONTH ? MonthGrid.draw(data, month, today, pw, ph, dp) : DayGrid.draw(data, from, now, pw, ph, dp));
+        // Both versions go along, so the widget switches together with the phone's dark mode.
+        Icon[] both = new Icon[2];
+        for (int k = 0; k < 2; k++) {
+            Pen.Palette pal = k == 0 ? Pen.LIGHT : Pen.DARK;
+            both[k] = Icon.createWithBitmap(tab == MONTH ? MonthGrid.draw(data, month, today, pw, ph, dp, pal) : DayGrid.draw(data, from, now, pw, ph, dp, pal));
+        }
+        v.setIcon(R.id.grid, "setImageIcon", both[0], both[1]);
         v.setContentDescription(R.id.grid, tab == MONTH ? MonthGrid.spoken(data, month) : spoken(data, from));
         v.setTextViewText(R.id.note, tab == MONTH ? "dots: your other plans" : "free hours per day");
         v.setOnClickPendingIntent(R.id.earlier, move(c, id, -1));
@@ -174,11 +180,12 @@ public class PlannerWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    // "Tue 22 · 8½h free · next: Nachtdienst in 30h"
+    // "Tue 22 · 3½h free left · next: Nachtdienst in 30h"
     private static CharSequence summary(PlannerData data, LocalDate today, long now) {
         SpannableStringBuilder s = new SpannableStringBuilder();
         strong(s, DateTimeFormatter.ofPattern("EEE d", Locale.UK).format(today));
-        s.append(" · ").append(PlannerData.hours(data.free(today))).append(" free");
+        int left = data.free(today, data.minuteOn(today, now));
+        s.append(" · ").append(left < 15 ? "no free time left" : PlannerData.hours(left) + " free left");
         PlannerData.Item n = data.nextShift(now);
         if (n != null) {
             s.append(" · next: ");
@@ -203,7 +210,6 @@ public class PlannerWidget extends AppWidgetProvider {
         int a = s.length();
         s.append(t);
         s.setSpan(new StyleSpan(Typeface.BOLD), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        s.setSpan(new ForegroundColorSpan(0xff2f3633), a, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     // The picture in words, for screen readers.

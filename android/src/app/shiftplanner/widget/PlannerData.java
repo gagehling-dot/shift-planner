@@ -224,8 +224,11 @@ final class PlannerData {
     }
 
     /** Free minutes on a day, counted like the app: gaps between plans, leaving out very short ones. */
-    int free(LocalDate d) {
-        int cur = freeStart, sum = 0;
+    int free(LocalDate d) { return free(d, 0); }
+
+    /** The same, counting only from a minute of the day on. */
+    int free(LocalDate d, int from) {
+        int cur = Math.max(freeStart, from), sum = 0;
         for (Item i : on(d)) { // sorted by start
             if (!i.busy) continue;
             int s = minuteOn(d, i.begin), e = minuteOn(d, i.end);

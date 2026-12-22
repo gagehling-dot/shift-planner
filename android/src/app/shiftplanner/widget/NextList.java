@@ -53,9 +53,10 @@ final class NextList {
                 v.setTextViewText(R.id.time, when);
                 v.setTextViewText(R.id.title, i.title);
                 v.setTextViewText(R.id.details, details);
-                v.setTextColor(R.id.title, i.shift ? Pen.INK : Pen.mix(i.color, Pen.INK, .45f));
-                tint(v, R.id.card, i.shift ? Pen.mix(i.color, Pen.BG, .34f) : Pen.mix(i.color, Pen.SURFACE, .15f));
-                v.setInt(R.id.edge, "setBackgroundColor", i.shift ? 0 : Pen.mix(i.color, Pen.SURFACE, .55f));
+                v.setColorInt(R.id.title, "setTextColor", i.shift ? Pen.LIGHT.ink : Pen.LIGHT.title(i.color), i.shift ? Pen.DARK.ink : Pen.DARK.title(i.color));
+                v.setColorStateList(R.id.card, "setBackgroundTintList", ColorStateList.valueOf(i.shift ? Pen.LIGHT.shift(i.color) : Pen.LIGHT.event(i.color)),
+                    ColorStateList.valueOf(i.shift ? Pen.DARK.shift(i.color) : Pen.DARK.event(i.color)));
+                v.setColorInt(R.id.edge, "setBackgroundColor", i.shift ? 0 : Pen.LIGHT.edge(i.color), i.shift ? 0 : Pen.DARK.edge(i.color));
                 boolean count = i == next || (i.shift && i.begin <= now);
                 v.setViewVisibility(R.id.count, count ? View.VISIBLE : View.GONE);
                 if (count) v.setTextViewText(R.id.count, i == next ? PlannerWidget.in(i.begin - now, today, data, i) : PlannerWidget.left(i.end - now));
@@ -65,6 +66,4 @@ final class NextList {
         }
         return id == 0 ? null : out.build();
     }
-
-    private static void tint(RemoteViews v, int view, int color) { v.setColorStateList(view, "setBackgroundTintList", ColorStateList.valueOf(color)); }
 }
