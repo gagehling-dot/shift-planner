@@ -9,4 +9,5 @@
     <color name="detail">#3c4542</color>
     <color name="sage_ink">#3f6553</color>
     <color name="arrow">#4d5651</color>
+    <color name="border">#ffffff</color>
 </resources>
