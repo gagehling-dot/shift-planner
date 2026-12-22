@@ -21,6 +21,7 @@ import { getState, update, uid, shiftType, blockType, locationName, locationColo
 import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
 import { autoNormal, shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
 import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
+import { berlinHoliday } from './holidays.js';
 import { googleReminders } from './reminders.js';
 import { readRule } from './rrule.js';
 
@@ -489,7 +490,9 @@ const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
 
 // ----- normal days for the Android widget -----
 // One event, dated the first of last month, whose notes hold the list as JSON:
-// { v, from, to, name, start, end, place, color, days: ['YYYY-MM-DD', …] }.
+// { v, from, to, name, start, end, place, color, days: ['YYYY-MM-DD', …] }, plus what the widget needs
+// to look like the app: names of the shift types, colours by place and by Google event colour (the
+// category it stands for), the free-time settings and the public holidays.
 function normalDaysEvent(s) {
   const window = windowDays();
   const days = window.map((d) => autoNormal(s, d)).filter(Boolean);
@@ -498,6 +501,11 @@ function normalDaysEvent(s) {
     v: 1, from: window[0], to: window[window.length - 1],
     ...(x ? { name: shiftType(x.typeId).name, start: x.start, end: x.end, place: locationName(x.locationId) || '', color: locationColor(x.locationId) } : {}),
     days: days.map((d) => d.date),
+    shifts: s.shiftTypes.map((t) => t.name),
+    places: Object.fromEntries(s.locations.map((l) => [l.name, l.color])),
+    cats: Object.fromEntries([...s.blockTypes].reverse().map((t) => [nearestColor(t.color), t.color])),
+    free: [s.settings.freeStart, s.settings.freeEnd, s.settings.minGap],
+    holidays: window.filter((d) => berlinHoliday(d)),
   };
   const now = today();
   const date = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));

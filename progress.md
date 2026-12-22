@@ -3,6 +3,8 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Android widget, first version: five days with shifts, events, normal days and free hours; ‹ › for other days; follows calendar changes. Tested on an emulator, not yet on the Pixel
+- The hidden normal-days list also carries the widget's colours, holidays and free-time hours
 - Normal days for the phone widget: a switch in Settings → Sync saves them as a hidden list in a second Google calendar (one event dated last month), without events or reminders
 - Sideways phone: about 2 more hours on screen (one-line day headers, no empty All day row); tap a day's header to add a shift, home office or all-day event
 - Bigger tap areas in the Tasks list on the phone; deleting a task there is in its own window
@@ -41,9 +43,12 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Clearer sync status: say when changes are waiting for a new Google sign-in (it lasts one hour)
 - Events that run past midnight (now cut at 00:00)
 - Add a shift / home office day from the phone's Day tab
-- Android home-screen widget: a small companion app that reads the "Shift Planner" Google calendar on the phone. Decided 22 Dec 2026: 4 × 4 with three tabs, Next · 5 days · Month (no Week tab); design in `mockups/widget-tabs.html` (older ideas in `mockups/widgets.html`). Suggested, not decided: a small 2 × 2 that changes with the day.
-  Normal days show in 5 days and Month, but not in Next or its countdown (the mockup's Next tab still shows one). The widget reads them from the hidden list (`normalDaysEvent` in `gcal.js`); a stored shift of the normal type also counts as a normal day.
-  To check on the phone: does the hidden list's event arrive there (calendar synced), and does At a Glance stay free of it? No USB cable (port is worn): install over Wi-Fi (Wireless debugging). Java and the Android build tools aren't installed on the Mac yet
+- Android widget (`android/`): install the first version on the Pixel over Wi-Fi (Wireless debugging; the USB port is worn), then
+  use it a few days and do one round of visual changes. After that the Next and Month tabs (design: `mockups/widget-tabs.html`),
+  dark mode and the other looks, + button, and opening the app on the tapped day (needs a dated link such as `#day/2026-12-24`)
+  Decided: three tabs Next · 5 days · Month; normal days show in 5 days and Month, but not in Next or its countdown.
+  Suggested, not decided: a small 2 × 2 that changes with the day
+- Check on the phone that At a Glance stays free of normal days
 - Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
 - Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared
 - Let Claude see normal days without showing them in At a Glance (the hidden widget list may be enough)
@@ -55,6 +60,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 ## Known issues / notes
 - Repeats made in Google that the planner can't hold (all-day repeats, repeating shifts, "2nd Tuesday", every 3 days) stay in Google and don't show in the planner
 - Sync fixes and the hidden normal-days list were tested with a fake Google in the browser, not the real account
+- The widget only shows what's in the Shift Planner calendar; its “now” line can be about 15 minutes behind
 - No automated tests; everything is checked by hand in the browser.
 - Old links `#roster` and `#setup` still route to Month and Settings; keep them working.
 - Two-way Calendar sync not yet confirmed through the real account; test event "Test from Claude" (Sat 19 Dec 2026, 11:00) may still be in the calendar

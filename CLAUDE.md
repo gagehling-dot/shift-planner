@@ -38,6 +38,11 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/undo.js` – "Deleted … · Undo" note. Every delete the user makes goes through `removeWithUndo()` (or `undoPoint()`).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
+- `android/` – the phone's home-screen widget, a small separate Android app (plain Java, no Gradle, no libraries, no internet
+  permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` draws,
+  `PlannerWidget.java` is the widget, `SetupActivity.java` the permission screen. `android/build.sh` makes
+  `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
+  `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
 
 ## Data model (see comments in `store.js`)
