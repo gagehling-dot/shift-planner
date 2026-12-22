@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="card">#1c2230</color>
-    <color name="track">#2b3344</color>
-    <color name="tab_on">#4a5670</color>
-    <color name="sage">#34466b</color>
+    <color name="card">#242b3b</color>
+    <color name="track">#333c50</color>
+    <color name="tab_on">#525f7b</color>
+    <color name="sage">#3b4e75</color>
     <color name="ink">#f4f6fa</color>
     <color name="muted">#b4bccb</color>
     <color name="detail">#dfe4ee</color>
     <color name="sage_ink">#b3ccff</color>
     <color name="arrow">#dfe4ee</color>
-    <color name="border">#55627f</color>
 </resources>

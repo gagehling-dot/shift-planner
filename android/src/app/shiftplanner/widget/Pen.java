@@ -35,8 +35,8 @@ class Pen {
 
     static final Palette LIGHT = new Palette(false, 0xfffbfaf7, 0xff2f3633, 0xff69716c, 0xffa9aea9, 0xff3c4542, 0xff3f6553, 0xff5b8a72,
         0xfff3f1ec, 0xffe7ece5, 0xffe6e2da, 0xffe6e2da, 0xffc0675e);
-    static final Palette DARK = new Palette(true, 0xff1c2230, 0xfff4f6fa, 0xffb4bccb, 0xff7f8899, 0xffdfe4ee, 0xffb3ccff, 0xff8ab4f8,
-        0xff2b3344, 0xff35415a, 0xff475169, 0xff414b60, 0xffff9d8f);
+    static final Palette DARK = new Palette(true, 0xff242b3b, 0xfff4f6fa, 0xffb4bccb, 0xff868fa0, 0xffdfe4ee, 0xffb3ccff, 0xff8ab4f8,
+        0xff333c50, 0xff3d4a66, 0xff4f5a74, 0xff495469, 0xffff9d8f);
 
     static final Typeface PLAIN = Typeface.SANS_SERIF, BOLD = Typeface.create(Typeface.SANS_SERIF, 600, false),
         NARROW = Typeface.create(Typeface.create("sans-serif-condensed", Typeface.NORMAL), 600, false);
