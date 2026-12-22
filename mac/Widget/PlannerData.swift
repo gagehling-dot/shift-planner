@@ -31,9 +31,15 @@ enum Day {
     static func at(_ d: Date, _ minute: Int) -> Date {
         minute >= 1440 ? add(d, 1) : cal.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: d) ?? d
     }
+    // Making a formatter is slow, so each one is kept.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var formatters: [String: DateFormatter] = [:]
     static func text(_ d: Date, _ format: String) -> String {
+        lock.lock(); defer { lock.unlock() }
+        if let f = formatters[format] { return f.string(from: d) }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_GB"); f.timeZone = .current; f.dateFormat = format
+        formatters[format] = f
         return f.string(from: d)
     }
     static func key(_ d: Date) -> String { text(d, "yyyy-MM-dd") }
@@ -159,7 +165,19 @@ struct PlannerData {
         }
     }
 
-    mutating func sort() { items.sort { $0.begin != $1.begin ? $0.begin < $1.begin : $0.end > $1.end } }
+    /// Sorts the items and notes which day has what: a picture asks for each day many times.
+    private var timed: [Date: [Item]] = [:], whole: [Date: [Item]] = [:]
+    mutating func sort() {
+        items.sort { $0.begin != $1.begin ? $0.begin < $1.begin : $0.end > $1.end }
+        timed = [:]; whole = [:]
+        for i in items {
+            var d = Day.start(i.begin)
+            while d <= i.lastDay {
+                if i.allDay { whole[d, default: []].append(i) } else { timed[d, default: []].append(i) }
+                d = Day.add(d, 1)
+            }
+        }
+    }
 
     /// Minutes since that day's midnight by the clock, kept within 0–1440.
     static func minute(_ d: Date, _ t: Date) -> Int {
@@ -170,11 +188,8 @@ struct PlannerData {
     }
 
     /// Timed items that touch a day.
-    func on(_ d: Date) -> [Item] {
-        let next = Day.add(d, 1)
-        return items.filter { !$0.allDay && $0.begin < next && ($0.end > d || $0.begin >= d) }
-    }
-    func allDay(on d: Date) -> [Item] { items.filter { $0.allDay && Day.start($0.begin) <= d && d <= $0.lastDay } }
+    func on(_ d: Date) -> [Item] { timed[d] ?? [] }
+    func allDay(on d: Date) -> [Item] { whole[d] ?? [] }
     func isUrlaub(_ d: Date) -> Bool { allDay(on: d).contains { $0.title.hasPrefix("🌴") } }
     func isHome(_ d: Date) -> Bool { allDay(on: d).contains { $0.title.hasPrefix("🏠") } }
 

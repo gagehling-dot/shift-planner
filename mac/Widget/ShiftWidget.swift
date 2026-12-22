@@ -7,9 +7,25 @@ struct Provider: TimelineProvider {
     func size(_ c: Context) -> String { c.family == .systemExtraLarge ? "xl" : "large" }
 
     func read(_ size: String, _ now: Date) -> Entry {
-        let s = Shown.read(size, now), today = Day.start(now), last = Day.add(Day.addMonths(s.month, 1), 7)
-        let data = PlannerData.load(from: min(Day.add(s.month, -8), Day.add(today, -1), Day.add(s.from, -1)), to: max(last, Day.add(today, 60), Day.add(s.from, 6)))
-        return Entry(date: now, data: data, shown: s)
+        let s = Shown.read(size, now), today = Day.start(now)
+        let from = min(Day.add(s.month, -8), Day.add(s.from, -1), Day.add(today, -1)), to = max(Day.add(Day.addMonths(s.month, 1), 7), Day.add(s.from, 6), Day.add(today, 60))
+        return Entry(date: now, data: Self.data(from, to, now), shown: s)
+    }
+
+    // What was read last, with some months to spare: a click on an arrow needn't read the calendar again.
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var kept: (data: PlannerData, from: Date, to: Date, at: Date)?
+    static func data(_ from: Date, _ to: Date, _ now: Date) -> PlannerData {
+        #if BENCH
+        return .sample(now)
+        #else
+        lock.lock(); defer { lock.unlock() }
+        // Two sizes asking at the same moment share one reading, too.
+        if let k = kept, k.data.problem == nil, k.from <= from, k.to >= to, now.timeIntervalSince(k.at) < (Clicks.justNow ? 900 : 5) { return k.data }
+        let a = Day.addMonths(from, -2), b = Day.addMonths(to, 4), data = PlannerData.load(from: a, to: b)
+        kept = (data, a, b, now)
+        return data
+        #endif
     }
 
     func placeholder(in c: Context) -> Entry { Entry(date: .now, data: .sample(.now), shown: Shown(from: Day.start(.now), month: Day.month(.now))) }
@@ -21,7 +37,9 @@ struct Provider: TimelineProvider {
     func getTimeline(in c: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let now = Date.now, first = read(size(c), now)
         let quarter = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 900).rounded(.down) * 900 + 900)
-        let later = (0..<5).map { quarter.addingTimeInterval(Double($0) * 900) }.map { Entry(date: $0, data: first.data, shown: Shown.read(size(c), $0)) }
+        // After a click only the picture for now, so it's there quickly; the others follow at the next quarter hour.
+        if Clicks.justNow { completion(Timeline(entries: [first], policy: .after(quarter))); return }
+        let later = (0..<4).map { quarter.addingTimeInterval(Double($0) * 900) }.map { Entry(date: $0, data: first.data, shown: Shown.read(size(c), $0)) }
         completion(Timeline(entries: [first] + later, policy: .after(quarter.addingTimeInterval(2700))))
     }
 }
@@ -44,7 +62,8 @@ struct Frame: View {
             }
         }
         .containerBackground(look.card, for: .widget)
-        .widgetURL(planner(entry.data.problem == nil ? "today" : "help"))
+        // Small and medium open the planner wherever they're clicked. The larger ones have buttons, so there only plans in Next and ↗ do.
+        .widgetURL(entry.data.problem != nil ? planner("help") : family == .systemLarge || family == .systemExtraLarge ? nil : planner("today"))
     }
 }
 

@@ -23,6 +23,14 @@ struct DateHead: View {
     }
 }
 
+/// Lies behind the larger sizes: a click that misses a button does nothing (macOS would open the app).
+struct Backstop: View {
+    let size: String
+    var body: some View {
+        Button(intent: ShowIntent(size, "", "")) { Color.white.opacity(0.001).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
+    }
+}
+
 // ---------- Next ----------
 struct RowView: View {
     let row: PlannerData.Row, look: Look
@@ -86,7 +94,7 @@ struct NavButton: View {
     let text: String, name: String, intent: ShowIntent, look: Look
     var body: some View {
         Button(intent: intent) {
-            Text(text).font(sys(11, .medium)).foregroundStyle(look.ink).padding(.horizontal, 8).frame(height: 20).background(look.fill, in: Capsule()).contentShape(Capsule())
+            Text(text).font(sys(11, .medium)).foregroundStyle(look.ink).padding(.horizontal, 10).frame(height: 22).background(look.fill, in: Capsule()).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(name)
     }
@@ -105,6 +113,10 @@ struct FiveDays: View {
         VStack(spacing: 5) {
             HStack(spacing: 4) {
                 Text(title).font(sys(13, .semibold)).foregroundStyle(look.ink)
+                Link(destination: planner(Day.key(days[0]))) {
+                    Image(systemName: "arrow.up.right").font(sys(9, .semibold)).foregroundStyle(look.muted).frame(width: 20, height: 20).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Open these days in the planner")
                 Spacer(minLength: 0)
                 NavButton(text: "‹", name: "Earlier", intent: move(-5), look: look)
                 NavButton(text: "Today", name: "Today", intent: ShowIntent(size, "from", Day.key(e.date)), look: look)
@@ -140,13 +152,11 @@ struct FiveDays: View {
 
     private func head(_ d: Date) -> some View {
         let today = d == Day.start(e.date)
-        return Link(destination: planner(Day.key(d))) {
-            VStack(spacing: 1) {
-                Text(Day.text(d, "EEE")).font(sys(11)).foregroundStyle(look.muted)
-                DayNumber(day: d, today: today, size: 22, text: 14, look: look)
-            }
-            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        return VStack(spacing: 1) {
+            Text(Day.text(d, "EEE")).font(sys(11)).foregroundStyle(look.muted)
+            DayNumber(day: d, today: today, size: 22, text: 14, look: look)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -211,7 +221,7 @@ struct DayColumn: View {
         // A shift's text stays above an event lying on it.
         let room = below.map { min(tall, Self.y($0, height) - top) } ?? tall
         let shape = UnevenRoundedRectangle(topLeadingRadius: early ? 0 : 6, bottomLeadingRadius: late ? 0 : 6, bottomTrailingRadius: late ? 0 : 6, topTrailingRadius: early ? 0 : 6)
-        return Link(destination: planner(Day.key(day))) {
+        return Group {
             HStack(alignment: .top, spacing: 3) {
                 Capsule().fill(b.bar).frame(width: 2.5).padding(.vertical, 3)
                 VStack(alignment: .leading, spacing: 0) {
@@ -239,7 +249,7 @@ struct DayColumn: View {
 // ---------- Month ----------
 struct MonthGrid: View {
     let e: Entry, look: Look, size: String
-    let moves: Bool // clicking a day moves the 5 days (extra large) instead of opening the planner
+    let moves: Bool // the 5 days are next to it (extra large): show which days they are
 
     var body: some View {
         let m = e.shown.month, first = Day.monday(m), weeks = Day.between(first, Day.add(Day.addMonths(m, 1), -1)) / 7 + 1
@@ -250,71 +260,67 @@ struct MonthGrid: View {
                 NavButton(text: "‹", name: "Month before", intent: ShowIntent(size, "month", Day.key(Day.addMonths(m, -1))), look: look)
                 NavButton(text: "›", name: "Next month", intent: ShowIntent(size, "month", Day.key(Day.addMonths(m, 1))), look: look)
             }
-            HStack(spacing: 2) {
-                ForEach(0..<7, id: \.self) { n in Text(String(Array("MTWTFSS")[n])).font(sys(10, .semibold)).foregroundStyle(look.muted).frame(maxWidth: .infinity) }
-            }
-            VStack(spacing: 2) {
-                ForEach(0..<weeks, id: \.self) { w in
-                    HStack(spacing: 2) { ForEach(0..<7, id: \.self) { n in cell(Day.add(first, w * 7 + n), m) } }
-                }
-            }
+            GeometryReader { g in days(m, first, weeks, g.size) }
             if !e.data.kinds.isEmpty { legend }
         }
     }
 
     private var legend: some View {
-        // Only as many categories as fit on one line.
-        ViewThatFits(in: .horizontal) {
-            ForEach((1...min(e.data.kinds.count, 6)).reversed(), id: \.self) { n in
-                HStack(spacing: 8) {
-                    ForEach(0..<n, id: \.self) { k in
-                        HStack(spacing: 3) {
-                            Circle().fill(look.dot(e.data.kinds[k].color)).frame(width: 5, height: 5)
-                            Text(e.data.kinds[k].name).font(sys(10)).foregroundStyle(look.muted).lineLimit(1).fixedSize()
-                        }
-                    }
+        // Only as many categories as fit on one line (about 5 points a letter).
+        var room = moves ? 172.0 : 314.0
+        let shown = e.data.kinds.prefix { room -= Double($0.name.count) * 5.4 + 16; return room > -8 }
+        return HStack(spacing: 8) {
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, k in
+                HStack(spacing: 3) {
+                    Circle().fill(look.dot(k.color)).frame(width: 5, height: 5)
+                    Text(k.name).font(sys(10)).foregroundStyle(look.muted).lineLimit(1).fixedSize()
                 }
             }
         }
         .opacity(look.mono ? 0 : 1)
     }
 
-    @ViewBuilder private func cell(_ d: Date, _ m: Date) -> some View {
-        let out = Day.month(d) != m
-        if moves {
-            Button(intent: ShowIntent(size, "from", Day.key(d))) { face(d, out) }.buttonStyle(.plain)
-        } else {
-            Link(destination: planner(Day.key(d))) { face(d, out) }
-        }
-    }
-
-    private func face(_ d: Date, _ out: Bool) -> some View {
-        // Only what starts on this day: a night shift belongs to its first day.
-        let starts = out ? [] : e.data.on(d).filter { $0.begin >= d }, shifts = starts.filter(\.shift), urlaub = !out && e.data.isUrlaub(d)
-        let marked = moves && d >= e.shown.from && d < Day.add(e.shown.from, 5), home = !out && e.data.isHome(d)
-        return VStack(spacing: 1) {
-            DayNumber(day: d, today: d == Day.start(e.date), size: 17, text: 11, look: look)
-            if urlaub { chip("U", PlannerData.urlaub) } else { ForEach(shifts.prefix(2).indices, id: \.self) { n in chip(e.data.code(shifts[n]), shifts[n].color) } }
-            if shifts.count < 2 {
-                HStack(spacing: 2) {
-                    if home { Image(systemName: "house.fill").font(sys(6)).foregroundStyle(look.muted) }
-                    ForEach(Array(starts.filter { !$0.shift }.prefix(home ? 2 : 3).enumerated()), id: \.offset) { Circle().fill(look.dot($0.element.color)).frame(width: 5, height: 5) }
-                }
-                .frame(height: 6)
+    // Everything has a fixed place: with stacks, working out 42 days took most of the time after a click.
+    private func days(_ m: Date, _ first: Date, _ weeks: Int, _ size: CGSize) -> some View {
+        let w = (size.width - 12) / 7, top: CGFloat = 15, h = (size.height - top - CGFloat(weeks - 1) * 2) / CGFloat(weeks)
+        return ZStack(alignment: .topLeading) {
+            ForEach(0..<7, id: \.self) { n in
+                Text(String(Array("MTWTFSS")[n])).font(sys(10, .semibold)).foregroundStyle(look.muted).frame(width: w, height: 12).offset(x: CGFloat(n) * (w + 2))
+            }
+            ForEach(0..<weeks * 7, id: \.self) { n in
+                cell(Day.add(first, n), m, w, h).frame(width: w, height: h, alignment: .topLeading).offset(x: CGFloat(n % 7) * (w + 2), y: top + CGFloat(n / 7) * (h + 2))
             }
         }
-        .padding(.top, 1)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background { if marked { RoundedRectangle(cornerRadius: 7).fill(look.fill) } }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+
+    private func cell(_ d: Date, _ m: Date, _ w: CGFloat, _ h: CGFloat) -> some View {
+        // Only what starts on this day: a night shift belongs to its first day.
+        let out = Day.month(d) != m, starts = out ? [] : e.data.on(d).filter { $0.begin >= d }, shifts = starts.filter(\.shift), urlaub = !out && e.data.isUrlaub(d)
+        let marked = moves && d >= e.shown.from && d < Day.add(e.shown.from, 5), home = !out && e.data.isHome(d)
+        let chips = urlaub ? [("U", PlannerData.urlaub)] : shifts.prefix(2).map { (e.data.code($0), $0.color) }
+        let dots = chips.count > 1 ? [] : Array(starts.filter { !$0.shift }.prefix(home ? 2 : 3)), marks = dots.count + (home && chips.count < 2 ? 1 : 0)
+        let low = CGFloat(20 + chips.count * 14), left = (w - CGFloat(marks * 7 - 2)) / 2
+        let face = ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 7).fill(marked ? look.fill : .white.opacity(0.001)).frame(width: w, height: h)
+            DayNumber(day: d, today: d == Day.start(e.date), size: 17, text: 11, look: look).offset(x: (w - 17) / 2, y: 1)
+            ForEach(chips.indices, id: \.self) { n in chip(chips[n].0, chips[n].1).offset(x: (w - 20) / 2, y: 19 + CGFloat(n) * 14) }
+            if marks > dots.count { Image(systemName: "house.fill").font(sys(6)).foregroundStyle(look.muted).frame(width: 6, height: 6).offset(x: left - 1, y: low) }
+            ForEach(dots.indices, id: \.self) { n in
+                Circle().fill(look.dot(dots[n].color)).frame(width: 5, height: 5).offset(x: left + CGFloat(n + marks - dots.count) * 7, y: low)
+            }
+        }
         .opacity(out ? 0.45 : 1)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
+        // Each button costs time to draw, so days of other months have none.
+        return Group {
+            if out { face } else { Button(intent: ShowIntent(size, moves ? "from" : "day", Day.key(d))) { face }.buttonStyle(.plain) }
+        }
         .accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + starts.map(\.title)).joined(separator: ", "))
     }
 
     private func chip(_ s: String, _ c: RGB) -> some View {
         let b = look.box(c, shift: true)
-        return Text(s).font(sys(9.5, .semibold)).lineLimit(1).minimumScaleFactor(0.7).foregroundStyle(b.name).frame(width: 20, height: 13).background(b.back, in: RoundedRectangle(cornerRadius: 4))
+        return Text(s).font(sys(s.count > 2 ? 7.5 : 9.5, .semibold)).lineLimit(1).foregroundStyle(b.name).frame(width: 20, height: 13).background(b.back, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -342,7 +348,7 @@ struct ExtraLarge: View {
                     MonthGrid(e: e, look: look, size: "xl", moves: true).frame(width: g.size.width * 0.255)
                 }
             }
-            .padding(15)
+            .padding(15).background { Backstop(size: "xl") }
         }
     }
 }
@@ -369,7 +375,7 @@ struct Large: View {
                 default: FiveDays(e: e, look: look, size: "large")
                 }
             }
-            .padding(15)
+            .padding(15).background { Backstop(size: "large") }
         }
     }
 }

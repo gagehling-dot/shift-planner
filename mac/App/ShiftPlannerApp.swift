@@ -79,6 +79,9 @@ struct SetupView: View {
     }
 
     private func check() async {
+        #if BENCH
+        WidgetCenter.shared.reloadAllTimelines(); return
+        #else
         let store = EKEventStore()
         access = (try? await store.requestFullAccessToEvents()) ?? false
         let all = access ? store.calendars(for: .event) : []
@@ -87,5 +90,6 @@ struct SetupView: View {
         list = hidden.isEmpty ? nil : PlannerData.readList(store, hidden)
         asked = true
         WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 }

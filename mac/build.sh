@@ -12,13 +12,22 @@ if [ "${1:-}" = test ]; then
   exit
 fi
 xcodebuild -project ShiftWidget.xcodeproj -target ShiftPlanner -configuration Release -quiet \
-  SYMROOT="$PWD/build/out" OBJROOT="$PWD/build/obj" CURRENT_PROJECT_VERSION="$(date +%y%m%d%H%M)" build
+  SYMROOT="$PWD/build/out" OBJROOT="$PWD/build/obj" CURRENT_PROJECT_VERSION="$(date +%y%m%d%H%M%S)" ${BENCH:+SWIFT_ACTIVE_COMPILATION_CONDITIONS="$BENCH"} build
 APP="$HOME/Applications/Shift Planner Widget.app"
 LS=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+NEW="$PWD/build/out/Release/Shift Planner Widget.app"
 mkdir -p "$HOME/Applications"
-pkill -f "$APP/Contents/MacOS/" || true
+# macOS must forget the old version and the copy in build/ first; otherwise it refuses the new widget ("Bundle version did not match").
+pkill -f "$APP/Contents/" || true
+for A in "$NEW" "$APP"; do
+  pluginkit -r "$A/Contents/PlugIns/ShiftWidget.appex" 2>/dev/null || true
+  "$LS" -R -u "$A" 2>/dev/null || true
+done
 rm -rf "$APP"
-"$LS" -u "$PWD/build/out/Release/Shift Planner Widget.app" || true # macOS should only know the installed copy
-mv "build/out/Release/Shift Planner Widget.app" "$APP"
-"$LS" -f "$APP"
+mv "$NEW" "$APP"
+rm -rf build/out/Release
+"$LS" -R -f "$APP"
+pluginkit -a "$APP/Contents/PlugIns/ShiftWidget.appex"
+sleep 1
+pkill -f "$APP/Contents/PlugIns/" || true # it may have been started again with the old version number
 echo "Installed: $APP"

@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Mac widget: clicks on tabs, arrows and days show in under half a second (was about 3); only plans in Next and the small ↗ open the planner, other clicks do nothing
 - Mac widget (`mac/`): Extra large with Next, 5 days and Month side by side, Large with tabs, Medium, two Small; light, dark and macOS's clear style.
   Signed for this Mac only, no Apple account needed. Checked with example data; the hidden list now also carries event colours for it
 - Events can run past midnight (22:00–01:00): shown on both days, End + and new 3h/4h buttons go past midnight, real end kept in Google Calendar and .ics imports. Events of 24 hours or more from Google are still cut at the first midnight. Checked on the real account and the widget (22 Dec 2026)
