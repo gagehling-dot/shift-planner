@@ -49,14 +49,15 @@ struct Frame: View {
     @Environment(\.colorScheme) var scheme
     @Environment(\.widgetRenderingMode) var mode
     let entry: Entry
-    var freeTime = false
+    var freeTime = false, oldLarge = false
 
     var body: some View {
         let look = Look(dark: scheme == .dark, mono: mode != .fullColor)
         Group {
             switch family {
             case .systemExtraLarge: ExtraLarge(e: entry, look: look)
-            case .systemLarge: Large(e: entry, look: look)
+            case .systemLarge:
+                if oldLarge { Message(text: "For this size, add “Shift Planner with tabs”", look: look).padding(16) } else { Large(e: entry, look: look) }
             case .systemMedium: Medium(e: entry, look: look)
             default: if freeTime { SmallFree(e: entry, look: look) } else { SmallShift(e: entry, look: look) }
             }
@@ -71,13 +72,14 @@ struct Frame: View {
 }
 
 // Sizes with buttons are widgets of their own: a click redraws every placed size of a widget, and if one fails, macOS shows none.
-// So never take a size away from a kind that's in use, and don't use the kind "shifts" again: macOS may still ask it for a large size.
+// So never take a size away from a kind that's in use. "shifts" once had a large size and macOS still asks for it:
+// it stays, as a short note that takes no time to draw.
 struct WideWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "wide", provider: Provider()) { Frame(entry: $0) }
+        StaticConfiguration(kind: "shifts", provider: Provider()) { Frame(entry: $0, oldLarge: true) }
             .configurationDisplayName("Shift Planner")
-            .description("Your next plans, 5 days and the month side by side.")
-            .supportedFamilies([.systemExtraLarge])
+            .description("Your next plans, 5 days and the month side by side (extra large).")
+            .supportedFamilies([.systemExtraLarge, .systemLarge])
             .contentMarginsDisabled()
     }
 }
