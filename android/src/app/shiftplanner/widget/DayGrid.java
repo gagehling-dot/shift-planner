@@ -5,9 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.text.TextPaint;
-import android.text.TextUtils;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -15,20 +12,13 @@ import java.util.List;
 import java.util.Locale;
 
 /** Draws the five day columns as one picture (widgets can't have views of their own). */
-final class DayGrid {
+final class DayGrid extends Pen {
     static final int DAYS = 5;
     private static final int FROM = 6 * 60, TO = 24 * 60; // hours shown
-    private static final int INK = 0xff2f3633, MUTED = 0xff69716c, SURFACE = 0xfffbfaf7, BG = 0xfff4f2ee;
-    private static final int COLUMN = 0xfff3f1ec, COLUMN_TODAY = 0xffe7ece5, LINE = 0xffe6e2da, SAGE_INK = 0xff3f6553, NOW = 0xffc0675e;
+    private static final int COLUMN = 0xfff3f1ec, COLUMN_TODAY = 0xffe7ece5, LINE = 0xffe6e2da, NOW = 0xffc0675e;
     private static final DateTimeFormatter WD = DateTimeFormatter.ofPattern("EEE", Locale.UK);
-    private static final Typeface BOLD = Typeface.create(Typeface.SANS_SERIF, 600, false);
 
-    private final Canvas c;
-    private final float dp;
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-
-    private DayGrid(Canvas c, float dp) { this.c = c; this.dp = dp; }
+    private DayGrid(Canvas c, float dp) { super(c, dp); }
 
     static Bitmap draw(PlannerData data, LocalDate from, long now, int w, int h, float dp) {
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -155,26 +145,5 @@ final class DayGrid {
 
     private static String clock(int m) {
         return m % 60 == 0 ? String.format(Locale.UK, "%02d", m / 60) : String.format(Locale.UK, "%d:%02d", m / 60, m % 60);
-    }
-
-    // a of colour x, the rest of y
-    private static int mix(int x, int y, float a) {
-        int out = 0xff;
-        for (int s = 16; s >= 0; s -= 8) out = out << 8 | Math.round((x >> s & 255) * a + (y >> s & 255) * (1 - a));
-        return out;
-    }
-
-    private void write(String s, float x, float base, float size, int color, boolean bold, Paint.Align align, float max) {
-        text.setTypeface(bold ? BOLD : Typeface.SANS_SERIF);
-        text.setTextSize(size * dp);
-        text.setColor(color);
-        text.setTextAlign(align);
-        // Cut rather than "…": in a narrow column every letter counts.
-        CharSequence t = s;
-        if (text.measureText(s) > max) {
-            int n = Math.max(1, text.breakText(s, true, max, null));
-            t = TextUtils.substring(s, 0, n);
-        }
-        c.drawText(t.toString(), x, base, text);
     }
 }

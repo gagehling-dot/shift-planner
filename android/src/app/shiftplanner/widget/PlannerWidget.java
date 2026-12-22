@@ -20,13 +20,17 @@ import android.view.View;
 import android.widget.RemoteViews;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
-/** The home-screen widget: five days from today, with ‹ › to look further. */
+/** The home-screen widget: three tabs (Next, 5 days, Month), with ‹ › to look further. */
 public class PlannerWidget extends AppWidgetProvider {
     static final String APP_URL = "https://gagehling-dot.github.io/shift-planner/#day";
-    private static final String MOVE = "app.shiftplanner.widget.MOVE", TICK = "app.shiftplanner.widget.TICK";
+    private static final String MOVE = "app.shiftplanner.widget.MOVE", TICK = "app.shiftplanner.widget.TICK", TAB = "app.shiftplanner.widget.TAB";
+    private static final int NEXT = 0, FIVE = 1, MONTH = 2;
+    private static final int[] TABS = { R.id.tab_next, R.id.tab_days, R.id.tab_month };
+    private static final String[] NAMES = { "Next", "5 days", "Month" };
     private static final int BACK = 21, AHEAD = 170; // the calendar holds 4 weeks back to 6 months ahead
 
     @Override public void onReceive(Context c, Intent in) {
@@ -35,8 +39,14 @@ public class PlannerWidget extends AppWidgetProvider {
             int id = in.getIntExtra("id", 0), by = in.getIntExtra("by", 0);
             SharedPreferences p = prefs(c);
             LocalDate today = LocalDate.now();
-            int next = by == 0 ? 0 : Math.max(-BACK, Math.min(AHEAD, offset(p, id, today) + by));
+            boolean month = p.getInt("tab" + id, FIVE) == MONTH;
+            int next = by == 0 ? 0 : Math.max(month ? 0 : -BACK, Math.min(month ? 5 : AHEAD, offset(p, id, today) + by));
             p.edit().putInt("offset" + id, next).putString("day" + id, today.toString()).apply();
+            work(() -> show(c, AppWidgetManager.getInstance(c), id));
+        } else if (TAB.equals(a)) {
+            int id = in.getIntExtra("id", 0);
+            // Remembered for good; each tab starts at today again.
+            prefs(c).edit().putInt("tab" + id, in.getIntExtra("tab", FIVE)).putInt("offset" + id, 0).apply();
             work(() -> show(c, AppWidgetManager.getInstance(c), id));
         } else if (TICK.equals(a)) {
             work(() -> showAll(c));
@@ -56,7 +66,7 @@ public class PlannerWidget extends AppWidgetProvider {
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { work(() -> show(c, m, id)); }
     @Override public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = prefs(c).edit();
-        for (int id : ids) e.remove("offset" + id).remove("day" + id);
+        for (int id : ids) e.remove("offset" + id).remove("day" + id).remove("tab" + id);
         e.apply();
     }
     @Override public void onDisabled(Context c) {
@@ -89,40 +99,74 @@ public class PlannerWidget extends AppWidgetProvider {
     static void show(Context c, AppWidgetManager m, int id) {
         long now = System.currentTimeMillis();
         LocalDate today = LocalDate.now();
-        int off = offset(prefs(c), id, today);
-        LocalDate from = today.plusDays(off);
-        LocalDate a = (off < 0 ? from : today).minusDays(1), b = today.plusDays(Math.max(off + DayGrid.DAYS, 60));
-        PlannerData data = PlannerData.load(c, a, b);
+        int tab = prefs(c).getInt("tab" + id, FIVE), off = offset(prefs(c), id, today);
+        LocalDate from = today.plusDays(tab == FIVE ? off : 0);
+        YearMonth month = YearMonth.from(today).plusMonths(tab == MONTH ? off : 0);
+        LocalDate a = from.isBefore(today) ? from : today, b = from.plusDays(DayGrid.DAYS);
+        if (tab == MONTH) {
+            if (month.atDay(1).isBefore(a)) a = month.atDay(1);
+            b = month.atEndOfMonth();
+        }
+        if (b.isBefore(today.plusDays(60))) b = today.plusDays(60); // always enough to find the next shift
+        PlannerData data = PlannerData.load(c, a.minusDays(1), b);
 
         RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
         boolean ok = data.problem == null;
-        v.setViewVisibility(R.id.message, ok ? View.GONE : View.VISIBLE);
-        v.setViewVisibility(R.id.grid, ok ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.footer, ok ? View.VISIBLE : View.GONE);
-        v.setViewVisibility(R.id.today, off == 0 ? View.GONE : View.VISIBLE);
+        RemoteViews.RemoteCollectionItems rows = ok && tab == NEXT ? NextList.rows(c, data, today, now) : null;
+        boolean empty = ok && tab == NEXT && rows == null;
+        visible(v, R.id.message, !ok || empty);
+        visible(v, R.id.next, rows != null);
+        visible(v, R.id.grid, ok && tab != NEXT);
+        visible(v, R.id.tabs, ok);
+        visible(v, R.id.footer, ok && tab != NEXT);
+        visible(v, R.id.today, off != 0);
         if (ok) {
             v.setTextViewText(R.id.summary, summary(data, today, now));
-            Bundle o = m.getAppWidgetOptions(id);
-            boolean wide = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-            int w = o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-            int h = o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            if (w < 150) w = 330;
-            if (h < 150) h = 380;
-            float dp = c.getResources().getDisplayMetrics().density;
-            // What's left for the picture: see the paddings and fixed heights in layout/widget.xml.
-            v.setImageViewBitmap(R.id.grid, DayGrid.draw(data, from, now, Math.round((w - 24) * dp), Math.round((h - 86) * dp), dp));
-            v.setContentDescription(R.id.grid, spoken(data, from));
-            v.setOnClickPendingIntent(R.id.earlier, move(c, id, -1));
-            v.setOnClickPendingIntent(R.id.later, move(c, id, 1));
-            v.setOnClickPendingIntent(R.id.today, move(c, id, 0));
+            for (int t = 0; t < TABS.length; t++) {
+                SpannableStringBuilder name = new SpannableStringBuilder(NAMES[t]);
+                if (t == tab) name.setSpan(new StyleSpan(Typeface.BOLD), 0, name.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                v.setTextViewText(TABS[t], name);
+                v.setTextColor(TABS[t], t == tab ? Pen.INK : Pen.MUTED);
+                v.setInt(TABS[t], "setBackgroundResource", t == tab ? R.drawable.tab_on : 0);
+                v.setContentDescription(TABS[t], NAMES[t] + (t == tab ? ", selected" : ""));
+                Intent go = new Intent(c, PlannerWidget.class).setAction(TAB).setData(Uri.parse("tab:" + id + "/" + t)).putExtra("id", id).putExtra("tab", t);
+                v.setOnClickPendingIntent(TABS[t], PendingIntent.getBroadcast(c, 0, go, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            }
             Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(APP_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            v.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(c, 2, open, PendingIntent.FLAG_IMMUTABLE));
+            PendingIntent app = PendingIntent.getActivity(c, 2, open, PendingIntent.FLAG_IMMUTABLE);
+            v.setOnClickPendingIntent(android.R.id.background, app);
+            if (empty) v.setTextViewText(R.id.message, "Nothing planned in the next 30 days");
+            if (rows != null) {
+                v.setRemoteAdapter(R.id.next, rows);
+                v.setPendingIntentTemplate(R.id.next, app);
+            }
+            if (tab != NEXT) picture(c, m, id, v, data, tab, from, month, today, now);
         } else {
             v.setTextViewText(R.id.summary, "");
             v.setTextViewText(R.id.message, data.problem);
             v.setOnClickPendingIntent(android.R.id.background, PendingIntent.getActivity(c, 3, new Intent(c, SetupActivity.class), PendingIntent.FLAG_IMMUTABLE));
         }
         m.updateAppWidget(id, v);
+    }
+
+    private static void visible(RemoteViews v, int view, boolean on) { v.setViewVisibility(view, on ? View.VISIBLE : View.GONE); }
+
+    private static void picture(Context c, AppWidgetManager m, int id, RemoteViews v, PlannerData data, int tab, LocalDate from, YearMonth month, LocalDate today, long now) {
+        Bundle o = m.getAppWidgetOptions(id);
+        boolean wide = c.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        int w = o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int h = o.getInt(wide ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (w < 150) w = 330;
+        if (h < 200) h = 380;
+        float dp = c.getResources().getDisplayMetrics().density;
+        // What's left for the picture: see the paddings and fixed heights in layout/widget.xml.
+        int pw = Math.round((w - 24) * dp), ph = Math.round((h - 126) * dp);
+        v.setImageViewBitmap(R.id.grid, tab == MONTH ? MonthGrid.draw(data, month, today, pw, ph, dp) : DayGrid.draw(data, from, now, pw, ph, dp));
+        v.setContentDescription(R.id.grid, tab == MONTH ? MonthGrid.spoken(data, month) : spoken(data, from));
+        v.setTextViewText(R.id.note, tab == MONTH ? "dots: your other plans" : "free hours per day");
+        v.setOnClickPendingIntent(R.id.earlier, move(c, id, -1));
+        v.setOnClickPendingIntent(R.id.later, move(c, id, 1));
+        v.setOnClickPendingIntent(R.id.today, move(c, id, 0));
     }
 
     private static PendingIntent move(Context c, int id, int by) {
@@ -138,11 +182,21 @@ public class PlannerWidget extends AppWidgetProvider {
         PlannerData.Item n = data.nextShift(now);
         if (n != null) {
             s.append(" · next: ");
-            long min = (n.begin - now) / 60_000;
-            long days = java.time.temporal.ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(n.begin).atZone(data.zone).toLocalDate());
-            strong(s, n.title + (min < 60 ? " in " + Math.max(min, 1) + " min" : min < 48 * 60 ? " in " + Math.round(min / 60f) + "h" : " in " + days + " days"));
+            strong(s, n.title + " " + in(n.begin - now, today, data, n));
         }
         return s;
+    }
+
+    static String in(long ms, LocalDate today, PlannerData data, PlannerData.Item i) {
+        long min = ms / 60_000;
+        if (min < 60) return "in " + Math.max(min, 1) + " min";
+        if (min < 48 * 60) return "in " + Math.round(min / 60f) + "h";
+        return "in " + java.time.temporal.ChronoUnit.DAYS.between(today, Instant.ofEpochMilli(i.begin).atZone(data.zone).toLocalDate()) + " days";
+    }
+
+    static String left(long ms) {
+        long min = Math.max(ms / 60_000, 1);
+        return min < 60 ? min + " min left" : Math.round(min / 60f) + "h left";
     }
 
     private static void strong(SpannableStringBuilder s, String t) {

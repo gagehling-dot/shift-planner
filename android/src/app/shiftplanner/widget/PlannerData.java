@@ -52,6 +52,7 @@ final class PlannerData {
     private final Set<String> shiftNames = new HashSet<>();
     private final Map<String, Integer> places = new HashMap<>();
     private final Map<String, Integer> cats = new HashMap<>();
+    private final Map<String, String> codes = new HashMap<>();
     private JSONObject list;
 
     static boolean allowed(Context c) {
@@ -107,6 +108,8 @@ final class PlannerData {
         for (int i = 0; names != null && i < names.length(); i++) shiftNames.add(names.optString(i));
         JSONArray hol = list.optJSONArray("holidays");
         for (int i = 0; hol != null && i < hol.length(); i++) holidays.add(hol.optString(i));
+        JSONObject short_ = list.optJSONObject("codes");
+        for (String n : shiftNames) if (short_ != null && !short_.optString(n).isEmpty()) codes.put(n, short_.optString(n));
         colors(list.optJSONObject("places"), places);
         colors(list.optJSONObject("cats"), cats);
         JSONArray free = list.optJSONArray("free");
@@ -239,6 +242,18 @@ final class PlannerData {
     Item nextShift(long now) {
         for (Item i : items) if (i.shift && !i.normal && i.begin > now) return i;
         return null;
+    }
+
+    /** A shift's short code in the Month tab: from the app, or made up from its name. */
+    String code(Item i) {
+        String c = codes.get(i.title);
+        return c != null ? c : i.title.startsWith("Nacht") ? "Na" : i.title.isEmpty() ? "?" : i.title.substring(0, 1);
+    }
+
+    /** Is an all-day entry with this title on a day? */
+    boolean allDay(String title, LocalDate d) {
+        for (Item i : items) if (i.allDay && i.title.equals(title) && !d.isBefore(i.first) && !d.isAfter(i.last)) return true;
+        return false;
     }
 
     static String hours(int min) {

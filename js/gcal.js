@@ -491,7 +491,7 @@ const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
 // ----- normal days for the Android widget -----
 // One event, dated the first of last month, whose notes hold the list as JSON:
 // { v, from, to, name, start, end, place, color, days: ['YYYY-MM-DD', …] }, plus what the widget needs
-// to look like the app: names of the shift types, colours by place and by Google event colour (the
+// to look like the app: names and short codes of the shift types, colours by place and by Google event colour (the
 // category it stands for), the free-time settings and the public holidays.
 function normalDaysEvent(s) {
   const window = windowDays();
@@ -502,6 +502,7 @@ function normalDaysEvent(s) {
     ...(x ? { name: shiftType(x.typeId).name, start: x.start, end: x.end, place: locationName(x.locationId) || '', color: locationColor(x.locationId) } : {}),
     days: days.map((d) => d.date),
     shifts: s.shiftTypes.map((t) => t.name),
+    codes: Object.fromEntries(s.shiftTypes.map((t) => [t.name, t.short || ''])),
     places: Object.fromEntries(s.locations.map((l) => [l.name, l.color])),
     cats: Object.fromEntries([...s.blockTypes].reverse().map((t) => [nearestColor(t.color), t.color])),
     free: [s.settings.freeStart, s.settings.freeEnd, s.settings.minGap],

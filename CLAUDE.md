@@ -39,7 +39,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
 - `android/` – the phone's home-screen widget, a small separate Android app (plain Java, no Gradle, no libraries, no internet
-  permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` draws,
+  permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` and `MonthGrid.java` draw
+  those tabs as pictures (shared helpers in `Pen.java`), `NextList.java` makes the Next list,
   `PlannerWidget.java` is the widget, `SetupActivity.java` the permission screen. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
