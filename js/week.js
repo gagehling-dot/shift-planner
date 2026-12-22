@@ -10,7 +10,7 @@ import { h } from './ui.js';
 import { openSettingsTab } from './setup.js';
 import { taskPanel, setTaskDone, plannedBlock } from './tasks.js';
 import { planPanel, nextWeekNeedsPlan } from './plan.js';
-import { isPhone, isLandscape } from './phone.js';
+import { isDesk, isPhone, isLandscape } from './phone.js';
 import { reminderButton, remLabel } from './reminders.js';
 import { removeWithUndo } from './undo.js';
 
@@ -588,8 +588,9 @@ window.addEventListener('keydown', (e) => {
     selectBlock(null);
     return;
   }
-  if (e.key === 'Escape' && view.tool) {
+  if (e.key === 'Escape' && (view.tool || (view.stampOpen && isDesk()))) {
     view.tool = null;
+    if (isDesk()) view.stampOpen = false;
     view.activityId = null;
     renderWeek(rootEl);
   }
@@ -1029,7 +1030,7 @@ function stampControls(root) {
   const activity = cat ? currentActivity() : null;
 
   const cats = h('div', { class: 'stampbar', title: 'Pick a category, then tap or drag on the week' },
-    h('span', { class: 'stamp-label' }, 'Plan'),
+    isDesk() ? null : h('span', { class: 'stamp-label' }, 'Plan'),
     s.blockTypes.map((t) =>
       h('button', { class: `pal-btn small ${view.tool === t.id ? 'active' : ''}`, style: { '--c': t.color }, onclick: () => pick(t.id),
         title: t.goal ? `${t.name}: ${weekCount(s, t.id)} of ${t.goal} this week` : undefined },
@@ -1039,9 +1040,10 @@ function stampControls(root) {
     h('button', { class: `pal-btn small eraser ${view.tool === 'erase' ? 'active' : ''}`, title: 'Erase: tap blocks to remove them', onclick: () => pick('erase') }, '⌫'));
 
   // Only shown while stamping; the hint is one short line at the end of it.
+  const tap = isDesk() ? 'Click' : 'Tap';
   const hint = view.tool === 'erase'
-    ? 'Tap a block to remove it · Esc to stop'
-    : activity ? `Tap = ${fmtDur(activity.minutes)} · drag = any length · Esc to stop` : 'Tap = 1h · drag = any length · Esc to stop';
+    ? `${tap} a block to remove it · Esc to stop`
+    : activity ? `${tap} = ${fmtDur(activity.minutes)} · drag = any length · Esc to stop` : `${tap} = 1h · drag = any length · Esc to stop`;
   const sub = view.tool
     ? h('div', { class: 'activitybar', style: { '--c': cat?.color || '#94a3b8' } },
       cat ? cat.activities.map((a) =>
@@ -1118,6 +1120,7 @@ function renderWeek(root) {
   const days = visibleDays();
   const phone = isPhone();
   const land = isLandscape();
+  const desk = isDesk();
   const now = iso(today());
 
   range = { start: 0, end: 1440 };
@@ -1142,10 +1145,17 @@ function renderWeek(root) {
   const viewMenu = h('div', { class: 'view-menu-wrap' },
     h('button', { class: `btn view-menu-btn ${view.viewMenu ? 'open' : ''}`, onclick: () => { view.viewMenu = !view.viewMenu; renderWeek(root); } }, 'View ▾'),
     view.viewMenu ? h('div', { class: 'view-menu' },
+      desk ? switchRow('Night hours', s.settings.hideNight ? `Now ${s.settings.freeStart}–${s.settings.freeEnd}` : 'All 24 hours', !s.settings.hideNight,
+        () => { view.scrolled = false; update((st) => (st.settings.hideNight = !st.settings.hideNight)); }) : null,
       switchRow('Free time labels', 'Hours free in each gap', s.settings.showFree !== false, () => update((st) => (st.settings.showFree = st.settings.showFree === false)))
     ) : null);
   const step = (n) => { if (mode === 'day') view.dayStart = addDays(view.dayStart, n * dayCount()); else view.weekStart = addDays(ws, n * 7); renderWeek(root); };
   const goToday = () => { view.dayStart = today(); view.weekStart = startOfWeek(today()); view.scrolled = false; renderWeek(root); };
+  // + Add: the categories open in a second row (Mac and desktop, and the sideways phone).
+  const adding = view.stampOpen || view.tool;
+  const toggleAdd = () => { view.stampOpen = !adding; if (adding) { view.tool = null; view.activityId = null; } renderWeek(root); };
+  const addBtn = desk ? h('button', { class: `btn add-toggle ${adding ? 'primary' : ''}`, 'aria-expanded': String(!!adding), title: adding ? 'Stop adding (Esc)' : 'Add events: pick a category, then click or drag on the week', onclick: toggleAdd },
+    adding ? '✕ Done' : '+ Add') : null;
   const first = days[0];
   const last = days[days.length - 1];
   const dayTitle = days.length === 1
@@ -1156,11 +1166,12 @@ function renderWeek(root) {
     h('h2', { class: 'toolbar-title' }, dayTitle),
     h('button', { class: 'btn', title: 'Later', onclick: () => step(1) }, '›'),
     h('span', { class: 'spacer' }),
+    addBtn,
     hoursToggle(s, () => { view.scrolled = false; }),
     h('button', { class: 'btn', onclick: goToday }, 'Today'),
     h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))),
-    phone ? null : stamp.cats);
+    phone || desk ? null : stamp.cats);
   // Phone turned sideways: one short row. Adding events opens from ✎; the rest sits in the ⋯ menu.
   const landToolbar = () => h('div', { class: 'toolbar land-toolbar' },
     h('button', { class: 'btn', title: 'Earlier', onclick: () => step(-1) }, '‹'),
@@ -1172,9 +1183,8 @@ function renderWeek(root) {
     mode === 'day' ? h('div', { class: 'seg-toggle', role: 'group', 'aria-label': 'Days shown' },
       [1, 3, 5].map((n) => h('button', { class: dayCount() === n ? 'on' : '', onclick: () => update((st) => (st.settings.dayCount = n)) }, String(n)))) : null,
     h('button', {
-      class: `btn ${view.stampOpen || view.tool ? 'primary' : ''}`, title: 'Add events: pick a category, then tap the week',
-      onclick: () => { const open = view.stampOpen || view.tool; view.stampOpen = !open; if (open) { view.tool = null; view.activityId = null; } renderWeek(root); },
-    }, view.stampOpen || view.tool ? '✕' : '✎ Add'),
+      class: `btn ${adding ? 'primary' : ''}`, title: 'Add events: pick a category, then tap the week', onclick: toggleAdd,
+    }, adding ? '✕' : '✎ Add'),
     hoursToggle(s, () => { view.scrolled = false; }),
     h('div', { class: 'view-menu-wrap' },
       h('button', { class: `btn ${view.viewMenu ? 'open' : ''}`, title: 'More', 'aria-label': 'More', onclick: () => { view.viewMenu = !view.viewMenu; renderWeek(root); } }, '⋯'),
@@ -1191,9 +1201,7 @@ function renderWeek(root) {
     h('button', { class: 'btn', onclick: () => step(1) }, '›'),
     h('h2', { class: 'toolbar-title' }, fmtWeekRange(ws), h('span', { class: 'muted small' }, ` · W${weekNumber(ws)}`)),
     h('span', { class: 'spacer' }),
-    stamp.cats,
-    h('span', { class: 'toolbar-sep' }),
-    hoursToggle(s, () => { view.scrolled = false; }),
+    addBtn,
     h('button', {
       class: `btn tasks-btn ${s.settings.showPlan ? 'open' : ''}`, title: 'Plan the week: goals, free time and tasks',
       onclick: () => {
@@ -1201,11 +1209,11 @@ function renderWeek(root) {
         if (!s.settings.showPlan && nextWeekNeedsPlan(s, startOfWeek(today())) && iso(ws) === iso(startOfWeek(today()))) view.weekStart = addDays(ws, 7);
         update((st) => { st.settings.showPlan = !st.settings.showPlan; if (st.settings.showPlan) st.settings.showTasks = false; });
       },
-    }, '🗓 Plan', nextWeekNeedsPlan(s, startOfWeek(today())) ? h('span', { class: 'plan-dot', title: 'Next week isn’t planned yet' }) : null),
+    }, desk ? 'Plan' : '🗓 Plan', nextWeekNeedsPlan(s, startOfWeek(today())) ? h('span', { class: 'plan-dot', title: 'Next week isn’t planned yet' }) : null),
     h('button', {
       class: `btn tasks-btn ${s.settings.showTasks ? 'open' : ''}`, title: 'Show or hide your tasks',
       onclick: () => update((st) => { st.settings.showTasks = !st.settings.showTasks; if (st.settings.showTasks) st.settings.showPlan = false; }),
-    }, '☑ Tasks', h('span', { class: 'tasks-count' }, s.tasks.filter((t) => !t.done).length || '')),
+    }, desk ? 'Tasks' : '☑ Tasks', h('span', { class: 'tasks-count' }, s.tasks.filter((t) => !t.done).length || '')),
     viewMenu
   );
 
@@ -1364,13 +1372,13 @@ function renderWeek(root) {
       ? taskPanel({ onDragStart: startTaskDrag, onPlace: placeTask, onClose: () => update((st) => (st.settings.showTasks = false)) })
       : null;
   // Phone: categories open from a round + button instead of sitting in the toolbar.
-  const stampOpen = ((phone && mode === 'day') || land) && (view.stampOpen || view.tool);
+  const stampOpen = ((phone && mode === 'day') || land || desk) && adding;
   const fab = phone && mode === 'day'
     ? h('button', { class: `fab ${stampOpen ? 'open' : ''}`, 'aria-label': stampOpen ? 'Stop adding' : 'Add an event',
       onclick: () => { if (stampOpen) { view.stampOpen = false; view.tool = null; view.activityId = null; } else { view.stampOpen = true; selectBlock(null); return; } renderWeek(root); } }, stampOpen ? '✕' : '+')
     : null;
   root.replaceChildren(h('div', { style: { '--hour': `${PX_PER_HOUR}px` }, class: `week mode-${mode} ${view.tool ? (view.tool === 'erase' ? 'erasing' : 'stamping') : ''}` },
-    toolbar, stampOpen ? h('div', { class: 'phone-stamp' }, stamp.cats) : null, stamp.sub, h('div', { class: 'week-main' }, scroller, panel), fab));
+    toolbar, stampOpen ? h('div', { class: desk ? 'desk-stamp' : 'phone-stamp' }, stamp.cats) : null, stamp.sub, h('div', { class: 'week-main' }, scroller, panel), fab));
 
   if (view.slideIn) {
     // New days start just off to the side and glide into place.

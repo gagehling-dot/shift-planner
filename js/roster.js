@@ -6,8 +6,8 @@
 import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
 import { shiftsOn, isDayOff, isVacation, isHomeOffice, blocksOn, allDayOn, vacationUsed } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
-import { showWeekOf, dueReminders } from './week.js';
-import { isPhone } from './phone.js';
+import { showWeekOf, dueReminders, blockLabel } from './week.js';
+import { isPhone, isDesk } from './phone.js';
 import { addDays, fmtMonth, iso, parse, startOfWeek, today, toMin, fmtDur, isWeekend } from './dates.js';
 import { h } from './ui.js';
 import { undoPoint } from './undo.js';
@@ -221,8 +221,40 @@ export function renderRoster(root) {
 
   root.replaceChildren(h('div', { class: 'roster' },
     toolbar,
-    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `Tap a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to tap your roster and home office days in.`),
+    view.editing ? [palette, locations] : h('p', { class: 'muted small month-hint' }, `${isDesk() ? 'Click' : 'Tap'} a day to open ${isPhone() ? 'it' : 'its week'}. Use “Edit shifts” to ${isDesk() ? 'click' : 'tap'} your roster and home office days in.`),
     swipeBox, summary));
+  if (isDesk()) { fitMonth(grid); monthSize.disconnect(); monthSize.observe(grid); }
+}
+
+// Mac and desktop: the month fills the window, so days show names. What doesn't fit becomes "+2 more".
+const monthSize = new ResizeObserver(([e]) => fitMonth(e.target));
+function fitMonth(grid) {
+  const boxes = [...grid.querySelectorAll('.cal-lines')];
+  // First read all heights, then change things: much faster than one by one.
+  const room = boxes.map((b) => Math.max(1, Math.floor((b.clientHeight + 3) / 21))); // a line is 18px plus a gap of 3
+  boxes.forEach((b, i) => {
+    const lines = [...b.children].filter((l) => !l.classList.contains('cal-more'));
+    const more = b.querySelector('.cal-more');
+    const show = lines.length <= room[i] ? lines.length : Math.max(0, room[i] - 1);
+    lines.forEach((l, k) => (l.hidden = k >= show));
+    more.hidden = show === lines.length;
+    more.textContent = `+${lines.length - show} more`;
+    more.title = lines.slice(show).map((l) => l.title || l.textContent).join('\n');
+  });
+}
+const hhmm = (t) => t.replace(/^0(?=\d)/, '').replace(':00', '');
+function dayLines(s, ds, { vac, off, dayShifts, allDay, events }) {
+  const line = (cls, color, name, time, title) => h('span', { class: `cal-line ${cls}`, style: color ? { '--c': color } : {}, title: title || name }, h('b', {}, name), time ? h('span', {}, time) : null);
+  return h('div', { class: 'cal-lines' },
+    vac ? line('vac', '', '🌴 Urlaub') : off ? line('off', '', 'Off') : null,
+    allDay.map((e) => line('all', e.typeId ? blockType(e.typeId).color : '#64748b', e.title || 'Untitled')),
+    dayShifts.map((x) => {
+      const t = shiftType(x.typeId);
+      return line(`shift ${x.auto ? 'auto' : ''}`, shiftColor(x), t.name, `${hhmm(x.start)}–${hhmm(x.end)}`,
+        `${t.name}${x.auto ? ' (automatic)' : ''} ${x.start}–${x.end}${x.locationId ? ' · ' + locationName(x.locationId) : ''}`);
+    }),
+    events.map((b) => line('ev', blockType(b.typeId).color, blockLabel(b), b.start, `${b.start}–${b.end} ${blockLabel(b)}`)),
+    h('span', { class: 'cal-more', hidden: true }));
 }
 
 // One month's calendar grid (also used for the months peeking in while swiping).
@@ -230,6 +262,7 @@ function monthGrid(s, m, now) {
   const gridStart = startOfWeek(m);
   const head = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => h('div', { class: 'cal-head' }, d));
   const cells = [];
+  const desk = isDesk();
   const weeks = Math.ceil(((m.getDay() + 6) % 7 + new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate()) / 7);
   for (let i = 0; i < weeks * 7; i++) {
     const d = addDays(gridStart, i);
@@ -251,6 +284,7 @@ function monthGrid(s, m, now) {
           isHomeOffice(s, ds) ? h('span', { class: 'cal-home', title: 'Home office' }, '🏠') : null,
           holiday ? h('span', { class: 'cal-holiday', title: holiday }, holiday) : null,
           rem.length ? h('span', { class: 'cal-rem', title: rem.map((t) => t.title).join('\n') }, `☑${rem.length > 1 ? rem.length : ''}`) : null),
+        desk ? dayLines(s, ds, { vac, off, dayShifts, allDay, events }) : [
         allDay.map((e) => h('span', { class: 'cal-allday', style: { '--c': e.typeId ? blockType(e.typeId).color : '#64748b' }, title: e.title }, e.title || 'Untitled')),
         h('div', { class: 'cal-chips' },
           vac ? h('span', { class: 'shift-chip vac-chip', title: 'Urlaub' }, '🌴 Urlaub') : off ? h('span', { class: 'shift-chip off-chip', title: 'Off' }, 'Off') : null,
@@ -269,7 +303,7 @@ function monthGrid(s, m, now) {
         },
           events.slice(0, 6).map((b) => h('span', { class: 'ev-dot', style: { background: blockType(b.typeId).color } })),
           events.length > 6 ? h('span', { class: 'ev-more' }, `+${events.length - 6}`) : null
-        ) : null
+        ) : null]
       )
     );
   }
@@ -296,6 +330,7 @@ function addMonthSwipe(box, grid, s, m, now, root) {
     };
     peeks = [peek(-1), peek(1)];
     box.append(...peeks);
+    if (isDesk()) peeks.forEach(fitMonth);
   };
   (window.requestIdleCallback || ((f) => setTimeout(f, 150)))(addPeeks);
 

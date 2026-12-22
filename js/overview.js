@@ -196,6 +196,6 @@ export function renderOverview(root) {
   const redraw = () => renderOverview(root);
   // Lists keep their scroll position when redrawn.
   const tops = ['.ov-list', '.ov-tasks ul'].map((q) => [q, root.querySelector(q)?.scrollTop || 0]);
-  root.replaceChildren(h('div', { class: 'overview' }, todayPart(s), weekPart(s, redraw), h('div', { class: 'ov-side' }, monthPart(s, redraw), tasksPart(s))));
+  root.replaceChildren(h('div', { class: 'ov-page' }, todayPart(s), weekPart(s, redraw), h('div', { class: 'ov-side' }, monthPart(s, redraw), tasksPart(s))));
   tops.forEach(([q, y]) => { const el = root.querySelector(q); if (el) el.scrollTop = y; });
 }
