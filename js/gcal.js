@@ -13,9 +13,13 @@
 //
 // Reminders become Google Calendar alerts on the item's event, so the phone notifies even when the
 // app is closed. A task with reminders that isn't on the calendar gets a small "☑" event for them.
-import { getState, update, uid, shiftType, blockType, locationName } from './store.js';
+//
+// For the Android widget, normal days can also go into a second calendar, as a list inside one event
+// dated last month: the widget can read it, but no normal days show up in Google Calendar or on the
+// phone's home screen, and nothing sends a reminder. That list only goes to Google, never back.
+import { getState, update, uid, shiftType, blockType, locationName, locationColor } from './store.js';
 import { api, hasScope, requestScope, CAL_SCOPE, onSynced, tokenValid, notifyStatus } from './sync.js';
-import { shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
+import { autoNormal, shiftsOn, blocksOn, isVacation, isHomeOffice } from './schedule.js';
 import { addDays, iso, parse, today, toMin, fromMin } from './dates.js';
 import { googleReminders } from './reminders.js';
 import { readRule } from './rrule.js';
@@ -42,6 +46,8 @@ export const gcalStatus = () => {
     count: local.count || 0,
     message: local.message || '',
     normal: s.settings.gcalNormal !== false,
+    widget: !!s.settings.gcalWidget,
+    widgetMessage: local.widgetMessage || '',
     pulled: local.pulled || null, // { count, at }: last time changes came in from Google
   };
 };
@@ -442,17 +448,22 @@ function pullChanges(remote, synced) {
   return { count: ops.length, keep };
 }
 
-async function ensureCalendar() {
-  const id = getState().settings.gcalId;
+// The id of a calendar this app made, or a new one the first time (or if it was deleted in Google).
+async function findOrCreate(id, summary, description) {
   if (id) {
     const r = await call(`${BASE}/calendars/${encodeURIComponent(id)}`);
-    if (r.ok) return { calId: id, fresh: false };
+    if (r.ok) return id;
     if (r.status !== 404 && r.status !== 403) throw new Error(`Google Calendar error ${r.status}`);
   }
-  // First time (or the calendar was deleted in Google): make a new one.
-  const r = await call(`${BASE}/calendars`, { method: 'POST', ...json({ summary: 'Shift Planner', description: 'Shifts and events from the Shift Planner app. Changes made here are copied back to the app.', timeZone: TZ }) });
+  const r = await call(`${BASE}/calendars`, { method: 'POST', ...json({ summary, description, timeZone: TZ }) });
   if (!r.ok) throw new Error(`Couldn’t create the calendar (${r.status})`);
-  const created = (await r.json()).id;
+  return (await r.json()).id;
+}
+
+async function ensureCalendar() {
+  const id = getState().settings.gcalId;
+  const created = await findOrCreate(id, 'Shift Planner', 'Shifts and events from the Shift Planner app. Changes made here are copied back to the app.');
+  if (created === id) return { calId: id, fresh: false };
   update((st) => { st.settings.gcalId = created; st.gcalSynced = {}; }); // shared through Drive, so other devices use the same calendar
   return { calId: created, fresh: true };
 }
@@ -476,6 +487,48 @@ const bodiesFor = (s) => new Map([...desiredEvents(s)].map(([key, body]) => {
   return [eventId(key), { ...body, id: eventId(key), extendedProperties: { private: { h, n: norm(body) } }, h }];
 }));
 
+// ----- normal days for the Android widget -----
+// One event, dated the first of last month, whose notes hold the list as JSON:
+// { v, from, to, name, start, end, place, color, days: ['YYYY-MM-DD', …] }.
+function normalDaysEvent(s) {
+  const window = windowDays();
+  const days = window.map((d) => autoNormal(s, d)).filter(Boolean);
+  const x = days[0]; // every automatic normal day has the same type, times and place
+  const list = {
+    v: 1, from: window[0], to: window[window.length - 1],
+    ...(x ? { name: shiftType(x.typeId).name, start: x.start, end: x.end, place: locationName(x.locationId) || '', color: locationColor(x.locationId) } : {}),
+    days: days.map((d) => d.date),
+  };
+  const now = today();
+  const date = iso(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+  return {
+    id: eventId('w:normal'), summary: 'Normal days (for the widget)', description: JSON.stringify(list),
+    start: { date }, end: { date: nextDay(date) }, transparency: 'transparent',
+    reminders: { useDefault: false, overrides: [] },
+  };
+}
+
+async function copyNormalDays() {
+  const s = getState();
+  if (!s.settings.gcalWidget) return;
+  const calId = await findOrCreate(s.settings.gcalWidgetId, 'Shift Planner – normal days', 'For the Shift Planner widget on your phone. You can hide this calendar, but keep it synced.');
+  if (calId !== s.settings.gcalWidgetId) update((st) => (st.settings.gcalWidgetId = calId));
+  const body = normalDaysEvent(getState());
+  const url = `${BASE}/calendars/${encodeURIComponent(calId)}/events`;
+  let r = await call(`${url}/${body.id}`);
+  if (r.ok) {
+    const g = await r.json();
+    if (g.status !== 'cancelled' && g.description === body.description && g.start?.date === body.start.date) return;
+  } else if (r.status !== 404 && r.status !== 410) throw new Error(`Google Calendar error ${r.status}`);
+  r = r.status === 404 ? await call(url, { method: 'POST', ...json(body) }) : { status: 409 };
+  if (r.status === 409) r = await call(`${url}/${body.id}`, { method: 'PUT', ...json({ ...body, status: 'confirmed' }) });
+  if (!r.ok) throw new Error(`Google Calendar error ${r.status}`);
+}
+
+// Changes whenever something Google should have changes.
+const signature = (s, bodies) => hash([...bodies.values()].map((b) => b.id + b.h).sort().join('|')
+  + (s.settings.gcalId || '') + (s.settings.gcalWidget ? normalDaysEvent(s).description : ''));
+
 // Two-way: first take in what changed in Google, then make Google match the planner.
 export async function copyNow({ force = false } = {}) {
   const s = getState();
@@ -483,7 +536,7 @@ export async function copyNow({ force = false } = {}) {
   // A change made while a copy is running would otherwise wait for the next sync (minutes, or
   // until the app is opened again).
   if (working) { again = true; return; }
-  const sig = hash([...bodiesFor(s).values()].map((b) => b.id + b.h).sort().join('|') + (s.settings.gcalId || ''));
+  const sig = signature(s, bodiesFor(s));
   // Nothing changed here and Google was checked a moment ago: skip.
   if (!force && local.sig === sig && Date.now() - (local.at || 0) < 60_000) return;
 
@@ -527,8 +580,10 @@ export async function copyNow({ force = false } = {}) {
     // Both sides now match: remember each event's fingerprint (shared with your other devices).
     const synced = Object.fromEntries([...bodies].map(([id, b]) => [id, norm(b)]));
     if (JSON.stringify(synced) !== JSON.stringify(getState().gcalSynced || {})) update((st) => (st.gcalSynced = synced), { quiet: true });
-    const sig2 = hash([...bodies.values()].map((b) => b.id + b.h).sort().join('|') + (getState().settings.gcalId || ''));
-    local = { ...local, at: Date.now(), count: bodies.size, sig: sig2, message: '' };
+    // The widget's list has its own message: a problem there doesn't hold up shifts and events.
+    local.widgetMessage = '';
+    try { await copyNormalDays(); } catch (e) { if (e.expired) throw e; local.widgetMessage = e.message; }
+    local = { ...local, at: Date.now(), count: bodies.size, sig: local.widgetMessage ? '' : signature(getState(), bodies), message: '' };
   } catch (e) {
     local.message = e.expired ? '' : e.message;
   } finally {
@@ -569,6 +624,13 @@ export function setIncludeNormal(on) {
   update((st) => (st.settings.gcalNormal = on));
 }
 
+export function setWidgetDays(on) {
+  update((st) => (st.settings.gcalWidget = on));
+  local.widgetMessage = '';
+  saveLocal();
+  if (on) copyNow({ force: true });
+}
+
 // After every Drive sync (i.e. after changes, on opening the app, every few minutes).
 let timer = null;
 // Right away when the app is being left, so a last change still reaches Google.
@@ -582,4 +644,4 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // For checking the two-way logic without contacting Google.
-export const _test = { pullChanges, bodiesFor, norm, eventId };
+export const _test = { normalDaysEvent, pullChanges, bodiesFor, norm, eventId };

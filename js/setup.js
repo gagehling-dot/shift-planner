@@ -5,7 +5,7 @@ import { toMin, fmtDur } from './dates.js';
 import { vacationUsed } from './schedule.js';
 import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary } from './sync.js';
-import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal } from './gcal.js';
+import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal, setWidgetDays } from './gcal.js';
 import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
 import { importIcsFile } from './ics.js';
 import { removeWithUndo as removeAndOfferUndo } from './undo.js';
@@ -84,6 +84,10 @@ function calendarSection(st, ago) {
     h('div', { class: 'setting' },
       h('div', {}, h('div', {}, 'Include normal days'), h('div', { class: 'muted small' }, 'The automatic 09–15 working days')),
       switchEl(c.normal, () => setIncludeNormal(!c.normal))),
+    h('div', { class: 'setting' },
+      h('div', {}, h('div', {}, 'Normal days for the phone widget'),
+        h('div', { class: `muted small ${c.widgetMessage ? 'sync-state error' : ''}` }, c.widgetMessage ? `⚠ ${c.widgetMessage}` : 'A hidden list: no events, no reminders')),
+      switchEl(c.widget, () => setWidgetDays(!c.widget))),
     h('p', { class: 'muted small' }, 'Covers 4 weeks back to 6 months ahead. Your changes go to Google a few seconds after you make them; changes made in Google arrive when the app syncs (on opening it, and every 5 minutes while it’s open). If an event was changed on both sides, Google’s version wins.'));
 }
 

@@ -31,7 +31,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
 - `js/setup.js` – Settings page (tabs: Shifts, Categories, Week view, Sync; the Sync tab's id is `backup`).
 - `js/merge.js` – combines two devices' changes item by item. `js/rrule.js` – calendar repeat rules → planner repeats.
-- `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link.
+- `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link,
+  plus the hidden normal-days list for the phone widget (one way).
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
 - `js/reminders.js` – 🔔 button + reminder window; reminders reach the phone as Google Calendar alerts (no server).
 - `js/undo.js` – "Deleted … · Undo" note. Every delete the user makes goes through `removeWithUndo()` (or `undoPoint()`).
@@ -53,7 +54,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `homeOffice` is a list of dates: only a marker, shifts and hours stay as they are.
 - `reminders` on shifts, blocks and tasks: `[{ min }]` (minutes before) or `[{ at: 'HH:MM' }]` (that day).
   Only sent to Google once an item has had reminders, so other events aren't re-sent.
-- `state.version` is the schema version (currently 9). **Any change to the stored shape needs a step in `migrate()`
+- `state.version` is the schema version (currently 10). **Any change to the stored shape needs a step in `migrate()`
   and a version bump**, so data already on the phone and in Drive keeps working.
 - Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup` (`DEVICE_SETTINGS`
   in `sync.js`). `gcal.js` and `gtasks.js` keep their own per-device run info in `localStorage`

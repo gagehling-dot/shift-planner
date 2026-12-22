@@ -56,7 +56,7 @@ function defaults() {
     { id: 'reinickendorf', name: 'Reinickendorf', color: '#7385a3' },
   ];
   return {
-    version: 9,
+    version: 10,
     settings: {
       freeStart: '07:00',
       freeEnd: '23:00',
@@ -159,6 +159,7 @@ function migrate(s) {
   }
   if (s.version < 8) s.version = 8; // v8: optional reminders on shifts, events and tasks (nothing to convert)
   if (s.version < 9) s.version = 9; // v9: events can repeat yearly (nothing to convert)
+  if (s.version < 10) s.version = 10; // v10: optional gcalWidget / gcalWidgetId, normal days for the phone widget (nothing to convert)
   if (!s.settings.freeStart) s.settings.freeStart = '07:00'; // could be cleared by mistake before
   if (!s.settings.freeEnd) s.settings.freeEnd = '23:00';
   if (!Array.isArray(s.homeOffice)) s.homeOffice = [];

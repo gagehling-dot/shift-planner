@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Normal days for the phone widget: a switch in Settings → Sync saves them as a hidden list in a second Google calendar (one event dated last month), without events or reminders
 - Sideways phone: about 2 more hours on screen (one-line day headers, no empty All day row); tap a day's header to add a shift, home office or all-day event
 - Bigger tap areas in the Tasks list on the phone; deleting a task there is in its own window
 - Undo after every delete (events, repeats, shifts, all-day events, tasks, days cleared in Month, Settings), 8 seconds, also Cmd/Ctrl+Z; changes made in between stay
@@ -41,10 +42,11 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Events that run past midnight (now cut at 00:00)
 - Add a shift / home office day from the phone's Day tab
 - Android home-screen widget: a small companion app that reads the "Shift Planner" Google calendar on the phone. Decided 22 Dec 2026: 4 × 4 with three tabs, Next · 5 days · Month (no Week tab); design in `mockups/widget-tabs.html` (older ideas in `mockups/widgets.html`). Suggested, not decided: a small 2 × 2 that changes with the day.
-  First check that shifts and normal days show in Google Calendar on the phone; Java and the Android build tools aren't installed on the Mac yet
+  Normal days show in 5 days and Month, but not in Next or its countdown (the mockup's Next tab still shows one). The widget reads them from the hidden list (`normalDaysEvent` in `gcal.js`); a stored shift of the normal type also counts as a normal day.
+  To check on the phone: does the hidden list's event arrive there (calendar synced), and does At a Glance stay free of it? No USB cable (port is worn): install over Wi-Fi (Wireless debugging). Java and the Android build tools aren't installed on the Mac yet
 - Check reminders arrive as alerts on the phone (needs Calendar sync on and a real account)
 - Display settings kept per device (24h toggle, days shown, density, show free time/plan/tasks); now all shared
-- Separate "Shift Planner – normal days" calendar, so At a Glance can hide normal days while Claude still sees them
+- Let Claude see normal days without showing them in At a Glance (the hidden widget list may be enough)
 - "Copy for Claude" button that copies a text summary of plans
 - Readable summary file in Google Drive for Claude
 - Dedicated Claude connector for the app (adds goals and tasks; needs its own server)
@@ -52,7 +54,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## Known issues / notes
 - Repeats made in Google that the planner can't hold (all-day repeats, repeating shifts, "2nd Tuesday", every 3 days) stay in Google and don't show in the planner
-- Sync fixes were tested with a fake Google in the browser, not the real account
+- Sync fixes and the hidden normal-days list were tested with a fake Google in the browser, not the real account
 - No automated tests; everything is checked by hand in the browser.
 - Old links `#roster` and `#setup` still route to Month and Settings; keep them working.
 - Two-way Calendar sync not yet confirmed through the real account; test event "Test from Claude" (Sat 19 Dec 2026, 11:00) may still be in the calendar
