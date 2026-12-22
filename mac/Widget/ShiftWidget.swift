@@ -70,16 +70,26 @@ struct Frame: View {
     }
 }
 
-struct ShiftWidget: Widget {
+// Sizes with buttons are widgets of their own: a click redraws every placed size of a widget, and if one fails, macOS shows none.
+// So never take a size away from a kind that's in use, and don't use the kind "shifts" again: macOS may still ask it for a large size.
+struct WideWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "shifts", provider: Provider()) { Frame(entry: $0) }
+        StaticConfiguration(kind: "wide", provider: Provider()) { Frame(entry: $0) }
             .configurationDisplayName("Shift Planner")
-            .description("Your next shifts and plans, the coming days and the month.")
-            .supportedFamilies([.systemSmall, .systemMedium, .systemExtraLarge])
+            .description("Your next plans, 5 days and the month side by side.")
+            .supportedFamilies([.systemExtraLarge])
             .contentMarginsDisabled()
     }
 }
-/// The large size is a widget of its own: a click redraws every size of a widget, and extra large takes longest.
+struct NextWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "next", provider: Provider()) { Frame(entry: $0) }
+            .configurationDisplayName("Next shift")
+            .description("Your next shift or your next three plans.")
+            .supportedFamilies([.systemSmall, .systemMedium])
+            .contentMarginsDisabled()
+    }
+}
 struct TabsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "tabs", provider: Provider()) { Frame(entry: $0) }
@@ -99,5 +109,5 @@ struct FreeWidget: Widget {
     }
 }
 @main struct Widgets: WidgetBundle {
-    var body: some Widget { ShiftWidget(); TabsWidget(); FreeWidget() }
+    var body: some Widget { WideWidget(); TabsWidget(); NextWidget(); FreeWidget() }
 }

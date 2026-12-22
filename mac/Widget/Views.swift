@@ -124,7 +124,7 @@ struct FiveDays: View {
             }
             HStack(spacing: 4) {
                 Color.clear.frame(width: 16, height: 1)
-                ForEach(days, id: \.self) { d in head(d) }
+                ForEach(0..<5, id: \.self) { n in let d = days[n]; head(d) }
             }
             GeometryReader { g in
                 HStack(spacing: 4) {
@@ -135,14 +135,14 @@ struct FiveDays: View {
                         }
                     }
                     .frame(width: 16, height: g.size.height, alignment: .topTrailing)
-                    ForEach(days, id: \.self) { d in
+                    ForEach(0..<5, id: \.self) { n in let d = days[n];
                         DayColumn(e: e, look: look, day: d, width: (g.size.width - 36) / 5, height: g.size.height)
                     }
                 }
             }
             HStack(spacing: 4) {
                 Color.clear.frame(width: 16, height: 1)
-                ForEach(days, id: \.self) { d in
+                ForEach(0..<5, id: \.self) { n in let d = days[n];
                     Text(PlannerData.half(e.data.free(d, now: e.date)) + "h").font(sys(11, .semibold)).foregroundStyle(look.accent).frame(maxWidth: .infinity)
                         .accessibilityLabel(PlannerData.half(e.data.free(d, now: e.date)) + " hours free")
                 }
@@ -381,6 +381,7 @@ struct Large: View {
                 default: FiveDays(e: e, look: look, size: "large")
                 }
             }
+            .transition(.identity)
             .padding(15).background { Backstop(size: "large") }
         }
     }

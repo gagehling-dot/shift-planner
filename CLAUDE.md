@@ -57,7 +57,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   `State.swift` the clicks (tabs, days, month), `App/` the small window and passing clicks on to the browser. `mac/build.sh` builds and installs it in
   `~/Applications` (macOS then asks for calendar access again); `mac/build.sh test` draws example pictures in `mac/build/`.
   Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week).
-  The large size is a widget of its own, because a click redraws all placed sizes of a widget.
+  Sizes with buttons are widgets of their own: a click redraws all placed sizes of a widget, and one that fails blocks the others.
+  Never take a size away from a widget kind in use.
   `BENCH=BENCH mac/build.sh` installs a version with example data for timing (no calendar access needed).
   Apps can't see an event's own colour on the Mac, so the hidden list also carries `titles` (event name → colour) and `kinds` (categories).
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
