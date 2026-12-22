@@ -36,8 +36,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/merge.js` – combines two devices' changes item by item. `js/rrule.js` – calendar repeat rules → planner repeats.
 - `js/signin.js` – staying signed in: Google's sign-in page and back, renewing through the helper. `HELPER_URL` is the
   helper's address; `''` switches it off (always off on localhost).
-- `helper/worker.js` – the sign-in helper, one file, pasted at the hosting provider by hand (GitHub Pages can't run it; pushing
-  doesn't update it). Its secrets `GOOGLE_SECRET`, `LOCK_KEY`, `ALLOWED_EMAIL` live only there, never in the repo.
+- `helper/worker.js` – the sign-in helper, one file, pasted by hand into the Cloudflare Worker `shift-planner-signin` (GitHub Pages can't run it;
+  pushing doesn't update it). Its secrets `GOOGLE_SECRET`, `LOCK_KEY`, `ALLOWED_EMAIL` live only there, never in the repo.
 - `js/sync.js` – Google sign-in + Drive sync. `js/gcal.js` – two-way Google Calendar link,
   plus the hidden normal-days list for the phone widget (one way).
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).

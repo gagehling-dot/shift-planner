@@ -2,7 +2,7 @@
 // Signing in goes to Google's page and back. The helper then hands this device a locked, long-lasting
 // pass, and swaps it for a new one-hour pass whenever the old one runs out.
 // Without a helper address the app uses Google's small sign-in window, every hour (see sync.js).
-const HELPER_URL = ''; // e.g. 'https://….workers.dev'; '' switches the helper off
+const HELPER_URL = 'https://shift-planner-signin.gagehling.workers.dev'; // '' switches the helper off
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const PASS_KEY = 'shiftplanner.gpass'; // the locked pass (only the helper can open it)
 const FLOW_KEY = 'shiftplanner.signin'; // while you're on Google's page: { state, verifier, back, next, at }
