@@ -21,15 +21,15 @@ class Pen {
         // Dark mode lifts the app's colours a little, or dark blue shifts would vanish into the background.
         private static int lift(int c) { return mix(c, 0xffffffff, .72f); }
         int shift(int c) { return dark ? mix(lift(c), card, .5f) : mix(c, 0xfff4f2ee, .34f); }
-        int event(int c) { return dark ? mix(lift(c), card, .28f) : mix(c, card, .15f); }
+        int event(int c) { return dark ? mix(lift(c), card, .34f) : mix(c, card, .15f); }
         int edge(int c) { return dark ? lift(c) : mix(c, card, .55f); }
         int title(int c) { return dark ? mix(c, 0xffffffff, .35f) : mix(c, ink, .45f); }
     }
 
     static final Palette LIGHT = new Palette(false, 0xfffbfaf7, 0xff2f3633, 0xff69716c, 0xffa9aea9, 0xff3c4542, 0xff3f6553, 0xff5b8a72,
         0xfff3f1ec, 0xffe7ece5, 0xffe6e2da, 0xffe6e2da, 0xffc0675e);
-    static final Palette DARK = new Palette(true, 0xff1c2120, 0xffe8ebe8, 0xff9ba49e, 0xff5d6661, 0xffcdd3cf, 0xffa9cdb8, 0xff7fb096,
-        0xff262c2a, 0xff2c3833, 0xff363d3a, 0xff39403d, 0xffe08a80);
+    static final Palette DARK = new Palette(true, 0xff2d3633, 0xfff0f2ef, 0xffb0b9b3, 0xff89938d, 0xffdbe0dc, 0xffb5dac5, 0xff8fc4a8,
+        0xff38423f, 0xff405048, 0xff4b5551, 0xff4c5653, 0xfff0998e);
 
     static final Typeface PLAIN = Typeface.SANS_SERIF, BOLD = Typeface.create(Typeface.SANS_SERIF, 600, false),
         NARROW = Typeface.create(Typeface.create("sans-serif-condensed", Typeface.NORMAL), 600, false);
