@@ -273,6 +273,17 @@ export async function connect() {
   }
 }
 
+// "Stay signed in" button: switches a device that still uses one-hour sign-ins over to the helper.
+export async function staySignedIn() {
+  try {
+    setStatus({ state: 'syncing', message: '' });
+    helperDown = false;
+    await signIn();
+  } catch (e) {
+    setStatus({ state: 'error', message: e.message });
+  }
+}
+
 // Answer to the first-connect question: 'drive' or 'device'.
 export async function resolveChoice(which) {
   if (!choice) return;

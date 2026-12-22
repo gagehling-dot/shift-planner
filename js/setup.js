@@ -4,7 +4,7 @@ import { getState, update, uid, replaceAll, resetAll, locationColor, locationNam
 import { toMin, fmtDur } from './dates.js';
 import { vacationUsed } from './schedule.js';
 import { h } from './ui.js';
-import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary, waitingChanges } from './sync.js';
+import { syncStatus, onSyncStatus, connect, syncNow, disconnect, resolveChoice, summary, waitingChanges, staySignedIn } from './sync.js';
 import { gcalStatus, enableCalendar, disableCalendar, copyNow, setIncludeNormal, setWidgetDays } from './gcal.js';
 import { gtasksStatus, enableTasks, disableTasks, syncTasks } from './gtasks.js';
 import { importIcsFile } from './ics.js';
@@ -129,7 +129,10 @@ function googleCard(s) {
             h('button', { class: 'btn', onclick: () => confirm('Stop syncing on this device? Your data stays here and in Google Drive.') && disconnect() }, 'Disconnect'))),
         h('p', { class: 'muted small' }, 'Changes sync automatically on every device where you’re connected. Your data is kept in a hidden file in your own Google Drive that only this app can see.'),
         st.stays ? h('p', { class: 'muted small' }, '🔒 This device stays signed in. Lost a device? ',
-          h('a', { href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener' }, 'Remove the app’s access in Google'), ' to sign out everywhere.') : null,
+          h('a', { href: 'https://myaccount.google.com/connections', target: '_blank', rel: 'noopener' }, 'Remove the app’s access in Google'), ' to sign out everywhere.')
+          : st.helper ? h('div', { class: 'setup-row' },
+            h('button', { class: 'btn primary', disabled: st.state === 'syncing', onclick: () => staySignedIn() }, 'Stay signed in on this device'),
+            h('span', { class: 'muted small' }, 'Sign in to Google once more, then no longer every hour.')) : null,
         tasksSection(ago),
         calendarSection(st, ago)]
       : [h('p', { class: 'muted' }, 'Connect your Google account to have the same shifts, events and tasks on your phone and computer.'),
