@@ -165,7 +165,7 @@ public class PlannerWidget extends AppWidgetProvider {
         Icon[] both = new Icon[2];
         for (int k = 0; k < 2; k++) {
             Pen.Palette pal = k == 0 ? Pen.LIGHT : Pen.DARK;
-            both[k] = Icon.createWithBitmap(tab == MONTH ? MonthGrid.draw(data, month, today, pw, ph, dp, pal) : DayGrid.draw(data, from, now, pw, ph, dp, pal));
+            both[k] = Icon.createWithBitmap(tab == MONTH ? MonthGrid.draw(data, month, today, pw, ph, now, dp, pal) : DayGrid.draw(data, from, now, pw, ph, dp, pal));
         }
         v.setIcon(R.id.grid, "setImageIcon", both[0], both[1]);
         v.setContentDescription(R.id.grid, tab == MONTH ? MonthGrid.spoken(data, month) : spoken(data, from));
