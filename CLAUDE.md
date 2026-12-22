@@ -21,7 +21,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
 - `privacy.html` – the privacy page Google asks for; keep it true when the app's Google access or the helper changes.
 - `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
-  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the phone widget). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
+  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the widgets), `#week/…` its week. No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
   A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
   full week grid; `isPhone()` is false there.
 - `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
@@ -52,9 +52,13 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   the tapped day, `SetupActivity.java` the permission screen. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
-- `mac/` – the Mac widget, a small separate Mac app (Swift, needs Xcode, no libraries). View only. It reads the two Shift Planner calendars from
-  the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,
-  `State.swift` the clicks (tabs, days, month), `App/` the small window and passing clicks on to the browser. `mac/build.sh` builds and installs it in
+- `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.
+  `App/PlannerWindow.swift` shows the live site in a web view, so pushed changes arrive without a new build; it adds file dialogs, confirm boxes and
+  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus and the `shiftplanner://` links (`day/…`, `help`, `signin`).
+  Google sign-in happens in the browser and comes back through `shiftplanner://signin` (see `inMacApp` in `js/signin.js`).
+  Testing: `mac/build.sh only`, then open the app with `--args -site http://127.0.0.1:5317/` (there the sign-in helper counts as on; `localhost` has it off).
+  The widget is view only. It reads the two Shift Planner calendars from the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,
+  `State.swift` the clicks (tabs, days, month), `mac/build.sh` builds and installs it in
   `~/Applications` (macOS then asks for calendar access again); `mac/build.sh test` draws example pictures in `mac/build/`.
   Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week).
   Sizes with buttons are widgets of their own: a click redraws all placed sizes of a widget, and one that fails blocks the others.
