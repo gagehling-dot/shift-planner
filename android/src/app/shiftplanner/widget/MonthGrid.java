@@ -67,21 +67,29 @@ final class MonthGrid extends Pen {
                 c.drawCircle(x + cw - 6 * dp - (dots.size() - 1 - k) * 6.5f * dp, y + 8.5f * dp, 2.6f * dp, fill);
             }
             boolean urlaub = data.allDay("🌴 Urlaub", d), home = data.allDay("🏠 Home office", d);
-            float chipTop = y + ch - 16 * dp;
-            if (home && ch > 42 * dp) write("🏠", x + cw / 2, chipTop - 3 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
-            if (urlaub) chip("🌴", URLAUB, x + 2 * dp, x + cw - 2 * dp, chipTop);
-            else if (!shifts.isEmpty()) {
-                int many = Math.min(shifts.size(), 2);
-                float part = (cw - 4 * dp) / many;
-                for (int k = 0; k < many; k++) chip(data.code(shifts.get(k)), shifts.get(k).color, x + 2 * dp + k * part, x + 2 * dp + (k + 1) * part - (k < many - 1 ? dp : 0), chipTop);
-            } else if (home && ch <= 42 * dp) write("🏠", x + cw / 2, chipTop + 11 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
+            float left = x + 2 * dp, right = x + cw - 2 * dp, low = y + ch - 2 * dp, one = 14 * dp;
+            // Two shifts: one above the other, the earlier on top; a bit flatter if the cell is low.
+            float two = Math.min(one, (ch - 18 * dp) / 2);
+            boolean stacked = shifts.size() > 1 && !urlaub && two >= 9 * dp;
+            if (home && !stacked && ch > 42 * dp) write("🏠", x + cw / 2, low - one - 3 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
+            if (urlaub) chip("🌴", URLAUB, left, right, low - one, one);
+            else if (stacked) {
+                chip(data.code(shifts.get(0)), shifts.get(0).color, left, right, low - 2 * two - dp, two);
+                chip(data.code(shifts.get(1)), shifts.get(1).color, left, right, low - two, two);
+            } else if (shifts.size() > 1) { // no room for two rows
+                float mid = x + cw / 2;
+                chip(data.code(shifts.get(0)), shifts.get(0).color, left, mid - dp / 2, low - one, one);
+                chip(data.code(shifts.get(1)), shifts.get(1).color, mid + dp / 2, right, low - one, one);
+            } else if (!shifts.isEmpty()) chip(data.code(shifts.get(0)), shifts.get(0).color, left, right, low - one, one);
+            else if (home && ch <= 42 * dp) write("🏠", x + cw / 2, low - 3 * dp, 9.5f, pal.ink, false, Paint.Align.CENTER, cw);
         }
     }
 
-    private void chip(String s, int color, float left, float right, float top) {
+    private void chip(String s, int color, float left, float right, float top, float height) {
         fill.setColor(pal.shift(color));
-        c.drawRoundRect(new RectF(left, top, right, top + 14 * dp), 4.5f * dp, 4.5f * dp, fill);
-        write(s, (left + right) / 2, top + 10.6f * dp, 10, pal.ink, true, Paint.Align.CENTER, right - left);
+        c.drawRoundRect(new RectF(left, top, right, top + height), 4.5f * dp, 4.5f * dp, fill);
+        float size = Math.min(10, height / dp * .75f);
+        write(s, (left + right) / 2, top + height / 2 + size * .36f * dp, size, pal.ink, true, Paint.Align.CENTER, right - left);
     }
 
     /** The month in words, for screen readers. */
