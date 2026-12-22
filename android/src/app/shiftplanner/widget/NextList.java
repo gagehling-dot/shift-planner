@@ -45,7 +45,7 @@ final class NextList {
                 if (!named) {
                     RemoteViews h = new RemoteViews(c.getPackageName(), R.layout.next_day);
                     h.setTextViewText(R.id.day, (n == 0 ? "Today · " : n == 1 ? "Tomorrow · " : "") + DAY.format(d) + (data.allDay("🏠 Home office", d) ? "  🏠" : ""));
-                    h.setOnClickFillInIntent(R.id.day, new Intent());
+                    h.setOnClickFillInIntent(R.id.day, new Intent().putExtra(OpenDay.DAY, d.toString()));
                     out.addItem(id++, h);
                     named = true;
                 }
@@ -61,7 +61,7 @@ final class NextList {
                 boolean count = i == next || (i.shift && i.begin <= now);
                 v.setViewVisibility(R.id.count, count ? View.VISIBLE : View.GONE);
                 if (count) v.setTextViewText(R.id.count, i == next ? PlannerWidget.in(i.begin - now, today, data, i) : PlannerWidget.left(i.end - now));
-                v.setOnClickFillInIntent(R.id.row, new Intent());
+                v.setOnClickFillInIntent(R.id.row, new Intent().putExtra(OpenDay.DAY, d.toString()));
                 out.addItem(id++, v);
             }
         }

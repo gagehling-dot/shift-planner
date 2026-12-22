@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.StyleSpan;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import java.time.Instant;
@@ -26,7 +27,6 @@ import java.util.Locale;
 
 /** The home-screen widget: three tabs (Next, 5 days, Month), with ‹ › to look further. */
 public class PlannerWidget extends AppWidgetProvider {
-    static final String APP_URL = "https://gagehling-dot.github.io/shift-planner/#day";
     private static final String MOVE = "app.shiftplanner.widget.MOVE", TICK = "app.shiftplanner.widget.TICK", TAB = "app.shiftplanner.widget.TAB", NOTHING = "app.shiftplanner.widget.NOTHING";
     private static final int NEXT = 0, FIVE = 1, MONTH = 2;
     private static final int[] TABS = { R.id.tab_next, R.id.tab_days, R.id.tab_month };
@@ -120,6 +120,7 @@ public class PlannerWidget extends AppWidgetProvider {
         visible(v, R.id.grid, ok && tab != NEXT);
         visible(v, R.id.tabs, ok);
         visible(v, R.id.footer, ok && tab != NEXT);
+        visible(v, R.id.zones, ok && tab != NEXT);
         visible(v, R.id.guard_top, ok && tab != NEXT);
         visible(v, R.id.guard_bottom, ok && tab != NEXT);
         visible(v, R.id.bottom_space, !ok || tab == NEXT);
@@ -136,15 +137,13 @@ public class PlannerWidget extends AppWidgetProvider {
                 Intent go = new Intent(c, PlannerWidget.class).setAction(TAB).setData(Uri.parse("tab:" + id + "/" + t)).putExtra("id", id).putExtra("tab", t);
                 v.setOnClickPendingIntent(TABS[t], PendingIntent.getBroadcast(c, 0, go, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             }
-            Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(APP_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            PendingIntent app = PendingIntent.getActivity(c, 2, open, PendingIntent.FLAG_IMMUTABLE);
-            v.setOnClickPendingIntent(android.R.id.background, app);
+            v.setOnClickPendingIntent(android.R.id.background, OpenDay.link(c, "today"));
             PendingIntent nothing = PendingIntent.getBroadcast(c, 4, new Intent(c, PlannerWidget.class).setAction(NOTHING), PendingIntent.FLAG_IMMUTABLE);
             for (int view : QUIET) v.setOnClickPendingIntent(view, nothing);
             if (empty) v.setTextViewText(R.id.message, "Nothing planned in the next 30 days");
             if (rows != null) {
                 v.setRemoteAdapter(R.id.next, rows);
-                v.setPendingIntentTemplate(R.id.next, app);
+                v.setPendingIntentTemplate(R.id.next, OpenDay.forList(c));
             }
             if (tab != NEXT) picture(c, m, id, v, data, tab, from, month, today, now);
         } else {
@@ -177,10 +176,41 @@ public class PlannerWidget extends AppWidgetProvider {
         }
         v.setIcon(R.id.grid, "setImageIcon", both[0], both[1]);
         v.setContentDescription(R.id.grid, tab == MONTH ? MonthGrid.spoken(data, month) : spoken(data, from));
+        zones(c, v, data, tab, from, month, ph, dp);
         v.setTextViewText(R.id.note, tab == MONTH ? "dots: your other plans" : "free hours per day");
         v.setOnClickPendingIntent(R.id.earlier, move(c, id, -1));
         v.setOnClickPendingIntent(R.id.later, move(c, id, 1));
         v.setOnClickPendingIntent(R.id.today, move(c, id, 0));
+    }
+
+    // Tapping a day opens the app on it: invisible areas over the picture, one per day.
+    private static void zones(Context c, RemoteViews v, PlannerData data, int tab, LocalDate from, YearMonth month, int ph, float dp) {
+        v.removeAllViews(R.id.zones);
+        int px = TypedValue.COMPLEX_UNIT_PX;
+        if (tab == FIVE) {
+            v.setViewPadding(R.id.zones, Math.round((DayGrid.LEFT - 2) * dp), 0, 0, 0);
+            v.addView(R.id.zones, days(c, from, DayGrid.DAYS));
+            return;
+        }
+        v.setViewPadding(R.id.zones, 0, Math.round((MonthGrid.TOP - 1) * dp), 0, 0);
+        float[] tops = MonthGrid.weeks(data, month, ph, dp)[0];
+        for (int k = 0; k + 1 < tops.length; k++) {
+            RemoteViews week = days(c, MonthGrid.firstCell(month).plusDays(k * 7L), 7);
+            week.setViewLayoutHeight(R.id.zone_row, tops[k + 1] - tops[k], px);
+            v.addView(R.id.zones, week);
+        }
+    }
+
+    private static RemoteViews days(Context c, LocalDate first, int count) {
+        RemoteViews row = new RemoteViews(c.getPackageName(), R.layout.zone_row);
+        for (int n = 0; n < count; n++) {
+            LocalDate d = first.plusDays(n);
+            RemoteViews day = new RemoteViews(c.getPackageName(), R.layout.zone_day);
+            day.setOnClickPendingIntent(R.id.zone_day, OpenDay.link(c, d.toString()));
+            day.setContentDescription(R.id.zone_day, "Open " + DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.UK).format(d));
+            row.addView(R.id.zone_row, day);
+        }
+        return row;
     }
 
     private static PendingIntent move(Context c, int id, int by) {

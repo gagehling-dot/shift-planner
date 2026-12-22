@@ -1,5 +1,6 @@
 import { subscribe } from './store.js';
-import { renderWeekView, renderDay, placeTaskAndOpen } from './week.js';
+import { renderWeekView, renderDay, placeTaskAndOpen, openDay } from './week.js';
+import { iso, parse, today } from './dates.js';
 import { renderWeekBars } from './weekbars.js';
 import { renderRoster } from './roster.js';
 import { renderSetup } from './setup.js';
@@ -28,10 +29,20 @@ const menuBtn = document.querySelector('.menu-btn');
 const menu = document.querySelector('.menu-pop');
 
 const current = () => {
-  const name = location.hash.slice(1);
+  const name = location.hash.slice(1).split('/')[0];
   if (views[name]) return name;
   return isPhone() ? 'day' : 'week';
 };
+
+// Links to one day, used by the phone widget: #day/2026-12-24 or #day/today. The date is taken out of
+// the address afterwards, so the same link works again later.
+function openLinkedDay() {
+  const day = /^#day\/(today|\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1];
+  if (!day) return;
+  const date = day === 'today' ? iso(today()) : day;
+  history.replaceState(null, '', '#day');
+  if (iso(parse(date)) === date) openDay(date);
+}
 
 function render() {
   const name = current();
@@ -48,6 +59,7 @@ document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e
 
 window.addEventListener('hashchange', () => {
   setMenu(false);
+  openLinkedDay();
   root.replaceChildren(); // fresh view (resets scroll positions)
   render();
 });
@@ -93,4 +105,5 @@ onSyncStatus(showSync);
 showSync();
 
 subscribe(render);
+openLinkedDay();
 render();

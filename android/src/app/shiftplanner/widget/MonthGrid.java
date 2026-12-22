@@ -26,18 +26,27 @@ final class MonthGrid extends Pen {
         return bmp;
     }
 
-    private void paint(PlannerData data, YearMonth month, LocalDate today, int w, int h) {
-        LocalDate first = firstCell(month), last = lastCell(month);
-        int rows = (int) ((last.toEpochDay() - first.toEpochDay() + 1) / 7);
-        float gap = 3 * dp, top = 38 * dp, cw = (w - 6 * gap - 2 * dp) / 7;
-        float[] tall = heights(data, month, first, rows, h - top - dp - (rows - 1) * gap);
-        float[] tops = new float[rows + 1];
-        tops[0] = top;
-        float spare = h - top - dp - (rows - 1) * gap;
+    static final int TOP = 38, GAP = 3; // above the weeks: month name and weekdays
+
+    /** Where each week starts (one more at the end) and how tall it is; also used for the tap areas. */
+    static float[][] weeks(PlannerData data, YearMonth month, int h, float dp) {
+        LocalDate first = firstCell(month);
+        int rows = (int) ((lastCell(month).toEpochDay() - first.toEpochDay() + 1) / 7);
+        float gap = GAP * dp, room = h - TOP * dp - dp - (rows - 1) * gap, spare = room;
+        float[] tall = heights(data, month, first, rows, room, dp), tops = new float[rows + 1];
         for (float t : tall) spare -= t;
         // A little room left over goes between the weeks.
         float between = gap + Math.max(0, Math.min(spare / (rows - 1), 3 * dp));
+        tops[0] = TOP * dp;
         for (int k = 0; k < rows; k++) tops[k + 1] = tops[k] + tall[k] + between;
+        return new float[][] { tops, tall };
+    }
+
+    private void paint(PlannerData data, YearMonth month, LocalDate today, int w, int h) {
+        LocalDate first = firstCell(month), last = lastCell(month);
+        float gap = GAP * dp, cw = (w - 6 * gap - 2 * dp) / 7;
+        float[][] weeks = weeks(data, month, h, dp);
+        float[] tops = weeks[0], tall = weeks[1];
         String title = DateTimeFormatter.ofPattern(month.getYear() == today.getYear() ? "MMMM" : "MMMM yyyy", Locale.UK).format(month);
         write(title, 2 * dp, 14 * dp, 14, pal.ink, true, Paint.Align.LEFT, w);
         for (int n = 0; n < 7; n++) write("MTWTFSS".substring(n, n + 1), dp + n * (cw + gap) + cw / 2, 32 * dp, 10, pal.muted, false, Paint.Align.CENTER, cw);
@@ -96,7 +105,7 @@ final class MonthGrid extends Pen {
     // Weeks are a bit lower than an even share of the room, so days don't look empty;
     // a week in which a day has two shifts is taller.
     private static final int ONE = 33, TWO = 48;
-    private float[] heights(PlannerData data, YearMonth month, LocalDate first, int rows, float room) {
+    private static float[] heights(PlannerData data, YearMonth month, LocalDate first, int rows, float room, float dp) {
         boolean[] two = new boolean[rows];
         int twos = 0;
         for (int k = 0; k < rows; k++) {

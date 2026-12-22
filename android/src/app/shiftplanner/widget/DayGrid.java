@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** Draws the five day columns as one picture (widgets can't have views of their own). */
 final class DayGrid extends Pen {
-    static final int DAYS = 5;
+    static final int DAYS = 5, LEFT = 18; // LEFT: room for the hours
     private static final int FROM = 6 * 60, TO = 24 * 60; // hours shown
     private static final DateTimeFormatter WD = DateTimeFormatter.ofPattern("EEE", Locale.UK);
 
@@ -27,7 +27,7 @@ final class DayGrid extends Pen {
 
     private void paint(PlannerData data, LocalDate from, long now, int w, int h) {
         LocalDate today = java.time.Instant.ofEpochMilli(now).atZone(data.zone).toLocalDate();
-        float left = 18 * dp, gap = 4 * dp, col = (w - left - gap * (DAYS - 1)) / DAYS;
+        float left = LEFT * dp, gap = 4 * dp, col = (w - left - gap * (DAYS - 1)) / DAYS;
         boolean labels = false;
         for (int n = 0; n < DAYS; n++) labels |= !data.dayLabel(from.plusDays(n)).isEmpty();
         float top = (labels ? 47 : 34) * dp, bottom = h - 18 * dp;

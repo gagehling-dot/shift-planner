@@ -3,6 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Android widget: tapping a day (5 days, Month) or an entry (Next) opens the app on that day
 - Clearer sync status: an amber button in the header says how many changes are only on this device (“3 not synced”, “Offline · 1 waiting”), or that Google Calendar wasn't updated; Settings → Sync says the same. Tested with a fake Google
 - Android widget: bigger tap areas for tabs and arrows; near misses around them do nothing instead of opening the app
 - Android widget: two shifts on one day are stacked in Month, only that week is taller (a list of next plans below was tried and disliked); dark mode with the phone (blue-grey, bright shift bars; a green-grey version and a border were disliked), events lie on top of shifts, longer names fit, the top line counts the free time still left today
@@ -48,8 +49,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - Events that run past midnight (now cut at 00:00)
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
-  days and collect what bothers. After that the other looks (see-through, wallpaper colours), + button, and opening the app on the tapped
-  day (needs a dated link such as `#day/2026-12-24`)
+  days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button
   Decided: three tabs Next · 5 days · Month; normal days show in 5 days and Month, but not in Next or its countdown.
   Suggested, not decided: a small 2 × 2 that changes with the day
 - Check on the phone that At a Glance stays free of normal days

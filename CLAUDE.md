@@ -21,7 +21,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
 - `privacy.html` – the privacy page Google asks for; keep it true when the app's Google access or the helper changes.
 - `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
-  still work). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
+  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the phone widget). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
   A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
   full week grid; `isPhone()` is false there.
 - `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
@@ -48,7 +48,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `android/` – the phone's home-screen widget, a small separate Android app (plain Java, no Gradle, no libraries, no internet
   permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` and `MonthGrid.java` draw
   those tabs as pictures (shared helpers and light/dark colours in `Pen.java`), `NextList.java` makes the Next list,
-  `PlannerWidget.java` is the widget, `SetupActivity.java` the permission screen. `android/build.sh` makes
+  `PlannerWidget.java` is the widget, `OpenDay.java` opens the app on
+  the tapped day, `SetupActivity.java` the permission screen. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
 - `mockups/` – design experiments, git-ignored. Don't edit unless asked.
