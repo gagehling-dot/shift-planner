@@ -61,6 +61,9 @@ struct Frame: View {
             default: if freeTime { SmallFree(e: entry, look: look) } else { SmallShift(e: entry, look: look) }
             }
         }
+        // Show a click at once, without macOS's soft fade.
+        .contentTransition(.identity)
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
         .containerBackground(look.card, for: .widget)
         // Small and medium open the planner wherever they're clicked. The larger ones have buttons, so there only plans in Next and ↗ do.
         .widgetURL(entry.data.problem != nil ? planner("help") : family == .systemLarge || family == .systemExtraLarge ? nil : planner("today"))
@@ -72,7 +75,17 @@ struct ShiftWidget: Widget {
         StaticConfiguration(kind: "shifts", provider: Provider()) { Frame(entry: $0) }
             .configurationDisplayName("Shift Planner")
             .description("Your next shifts and plans, the coming days and the month.")
-            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
+            .supportedFamilies([.systemSmall, .systemMedium, .systemExtraLarge])
+            .contentMarginsDisabled()
+    }
+}
+/// The large size is a widget of its own: a click redraws every size of a widget, and extra large takes longest.
+struct TabsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "tabs", provider: Provider()) { Frame(entry: $0) }
+            .configurationDisplayName("Shift Planner with tabs")
+            .description("Next, 5 days and Month, one at a time.")
+            .supportedFamilies([.systemLarge])
             .contentMarginsDisabled()
     }
 }
@@ -86,5 +99,5 @@ struct FreeWidget: Widget {
     }
 }
 @main struct Widgets: WidgetBundle {
-    var body: some Widget { ShiftWidget(); FreeWidget() }
+    var body: some Widget { ShiftWidget(); TabsWidget(); FreeWidget() }
 }

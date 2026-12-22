@@ -290,6 +290,16 @@ struct MonthGrid: View {
             ForEach(0..<weeks * 7, id: \.self) { n in
                 cell(Day.add(first, n), m, w, h).frame(width: w, height: h, alignment: .topLeading).offset(x: CGFloat(n % 7) * (w + 2), y: top + CGFloat(n / 7) * (h + 2))
             }
+            // Each button costs time to draw, so there are two a week: Mon–Wed shows Monday to Friday, Thu–Sun shows
+            // Wednesday to Sunday. The clicked day is always among the 5.
+            ForEach(0..<weeks * 2, id: \.self) { n in
+                let late = n % 2 == 1, from = Day.add(first, n / 2 * 7 + (late ? 2 : 0))
+                Button(intent: ShowIntent(self.size, moves ? "from" : "day", Day.key(from))) {
+                    Color.white.opacity(0.001).frame(width: (w + 2) * (late ? 4 : 3), height: h + 2).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Show 5 days from " + Day.text(from, "d MMMM"))
+                .offset(x: late ? (w + 2) * 3 : 0, y: top + CGFloat(n / 2) * (h + 2))
+            }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
@@ -311,11 +321,7 @@ struct MonthGrid: View {
             }
         }
         .opacity(out ? 0.45 : 1)
-        // Each button costs time to draw, so days of other months have none.
-        return Group {
-            if out { face } else { Button(intent: ShowIntent(size, moves ? "from" : "day", Day.key(d))) { face }.buttonStyle(.plain) }
-        }
-        .accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + starts.map(\.title)).joined(separator: ", "))
+        return face.accessibilityElement(children: .ignore).accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + starts.map(\.title)).joined(separator: ", "))
     }
 
     private func chip(_ s: String, _ c: RGB) -> some View {
