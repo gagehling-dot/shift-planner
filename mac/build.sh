@@ -35,4 +35,11 @@ pluginkit -a "$APP/Contents/PlugIns/ShiftWidget.appex"
 sleep 1
 pkill -f "$OLD/Contents/PlugIns/" || true
 pkill -f "$APP/Contents/PlugIns/" || true # it may have been started again with the old version number
+# Without this, clicks in the widget do nothing: macOS hears about the removed old version late and drops the widget's click action,
+# and it only takes it back from an app that has been opened once.
+sleep 2
+open "$APP"
+sleep 4
+touch "$APP"
+"$LS" -R -f "$APP"
 echo "Installed: $APP"

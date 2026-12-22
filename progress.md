@@ -73,6 +73,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 - iPhone version (maybe later)
 
 ## Known issues / notes
+- Mac widget: if clicks do nothing after an install, macOS has lost the widget's click action; `mac/build.sh` now opens the app and registers it again at the end (23 Dec 2026)
 - Mac widget: two events with the same name but different categories get the same colour; changes can take an hour or so (Google → Calendar app → widget)
 - Repeats made in Google that the planner can't hold (all-day repeats, repeating shifts, "2nd Tuesday", every 3 days) stay in Google and don't show in the planner
 - Sync fixes and the hidden normal-days list were tested with a fake Google in the browser, not the real account
