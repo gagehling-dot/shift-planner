@@ -1095,13 +1095,15 @@ body.landscape .view-menu { right: 0; left: auto; }
 .to-app .btn { text-decoration: none; }
 
 
+body.landscape .tabs a.desk-only { display: none; }
+
 /* ---------- desk: the Mac app and wide browser windows ---------- */
 /* Sidebar, softer colours and dark mode. Everything here starts with html.desk, so the phone never sees it.
    Colours follow the desktop widget (mac/Widget/Look.swift). */
 html.desk {
-  --bg: #fbfaf7; --surface: #fff; --side: #eceee8; --ink: #26302c; --muted: #68716c; --line: #e4e0d8; --line-soft: #f1efea;
+  --bg: #fbfaf7; --surface: #fff; --side: #eceee8; --ink: #26302c; --muted: #626b66; --danger: #a8443d; --line: #e4e0d8; --line-soft: #f1efea;
   --accent: #3f7a5e; --sage: #e4ece5; --sage-ink: #35694f; --sage-strong: #d6e2d8; --hover: #f4f2ed; --hover-sage: #eef2ee; --line-strong: #d3cec3;
-  --faint: #8b938e; --now: #d0584d; --today: #e4ece5;
+  --faint: #6c756f; --now: #d0584d; --today: #e4ece5;
   --shift-mix: 34%; --shift-base: #edf2fc; --shift-ink: #26302c; --shift-ink2: #3e4844;
   --ev-mix: 14%; --ev-ink2: #4c5651;
   --radius: 12px; --shadow: none; --side-w: 204px; --top: 0px;
@@ -1165,7 +1167,7 @@ html.desk .btn:hover { background: var(--sage); }
 html.desk .btn.primary, html.desk .tasks-btn.open, html.desk .hours-btn.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 html.desk .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
 html.desk .btn.primary .muted { color: inherit; }
-html.desk .tasks-btn.open .tasks-count { background: color-mix(in srgb, var(--on-accent) 22%, transparent); color: inherit; }
+html.desk .tasks-btn.open .tasks-count { background: color-mix(in srgb, var(--on-accent) 14%, transparent); color: inherit; }
 html.desk .seg-toggle, html.desk .segmented, html.desk .segmented button { border-radius: 8px; }
 html.desk .toolbar { padding: .75rem 1.1rem; }
 html.desk .toolbar-title { font-size: 1.2rem; }
@@ -1187,13 +1189,16 @@ html.desk .seg.shift .seg-meta { color: var(--shift-ink2); opacity: 1; }
 html.desk .seg.block { background: color-mix(in srgb, var(--c) var(--ev-mix), var(--surface)); border: 0; color: var(--ev-ink2); }
 html.desk .seg.block:not(.drag-origin)::before { background: var(--ev-bar); }
 html.desk .seg.block .seg-title { color: var(--ev-ink); }
-html.desk .seg.block .seg-meta { opacity: 1; }
+html.desk .seg.block :is(.seg-meta, .seg-time) { opacity: 1; }
 html.desk .seg.block.short { padding: 0 .35rem 0 .75rem; }
 html.desk .seg.shift.selected { outline-color: var(--accent); }
 html.desk .seg.drag-origin { padding: 0; }
 html.desk .day-head { padding: .5rem .6rem; }
 html.desk .day-body, html.desk .day-head { border-left-color: var(--line-soft); }
 html.desk .day-body:has(.now-line) { background-color: color-mix(in srgb, var(--today) 45%, transparent); }
+html.desk :is(.day-head, .allday, .ad-label) { z-index: 10; } /* a selected or dragged event goes under them */
+html.desk .corner { z-index: 11; }
+html.desk .day-name strong { white-space: nowrap; }
 html.desk .day-head.today .day-name strong { border-radius: 999px; padding: .05rem .5rem; }
 html.desk .block-toolbar { box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(10 20 16 / .28); border-color: transparent; border-top-color: var(--c); }
 html.desk .task-panel { border-color: var(--line); }
@@ -1278,7 +1283,7 @@ html.desk .ov-page .ov-head .btn:hover { background: var(--sage); }
 .ov-mday.sel:nth-child(7n + 1) { border-radius: 8px 0 0 8px; }
 .ov-mday.sel:nth-child(7n) { border-radius: 0 8px 8px 0; }
 .ov-mday:hover b { background: var(--sage); }
-.ov-mday.other { opacity: .4; }
+.ov-mday.other { opacity: .55; }
 .ov-mday b { display: grid; place-items: center; width: 21px; height: 19px; border-radius: 999px; font-weight: 500; font-size: .8rem; }
 .ov-mday i { font-style: normal; font-weight: 600; font-size: .68rem; line-height: 13px; height: 13px; border-radius: 4px; padding: 0 5px; }
 .ov-mday i.is-shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); color: var(--shift-ink); }
@@ -1297,6 +1302,12 @@ html.desk .ov-page .ov-head .btn:hover { background: var(--sage); }
 .ov-task:hover > :first-child { color: var(--accent); }
 @media (max-width: 1240px) {
   html.desk .ov-page { grid-template-columns: 200px minmax(0, 1fr) 224px; gap: 18px; padding: 14px 16px; }
+}
+@media (max-width: 1080px) {
+  html.desk .ov-page { grid-template-columns: 178px minmax(0, 1fr) 200px; gap: 14px; padding: 14px; }
+  .ov-page .ov-box { padding-left: 10px; }
+  .ov-box:not(.low, .thin) b { display: block; white-space: nowrap; text-overflow: clip; }
+  .ov-box span { text-overflow: clip; }
 }
 @media (max-width: 860px) { /* the smallest browser windows: the page scrolls */
   html.desk .ov-page { grid-template-columns: 1fr 1fr; grid-template-rows: 460px auto; }
@@ -1325,7 +1336,7 @@ html.desk .cal-cell { min-height: 0; min-width: 0; padding: .3rem .35rem; overfl
 html.desk .cal-cell.weekend { background: color-mix(in srgb, var(--surface) 45%, var(--bg)); }
 html.desk .cal-cell.today { background: color-mix(in srgb, var(--today) 60%, var(--surface)); }
 html.desk .cal-cell.other { opacity: 1; background: var(--bg); }
-html.desk .cal-cell.other > * { opacity: .5; }
+html.desk .cal-cell.other > * { opacity: .65; }
 @media (hover: hover) { html.desk .cal-grid .cal-cell:hover { background: var(--hover); } }
 html.desk .cal-head { background: var(--bg); }
 html.desk .summary { flex: none; padding: .7rem 1.2rem .8rem; }
@@ -1333,7 +1344,7 @@ html.desk .summary { flex: none; padding: .7rem 1.2rem .8rem; }
 .cal-line { flex: none; display: flex; align-items: center; gap: .3rem; height: 18px; border-radius: 5px; padding: 0 .4rem 0 .35rem; font-size: .74rem; line-height: 18px; white-space: nowrap; overflow: hidden; }
 .cal-line[hidden], .cal-more[hidden] { display: none; }
 .cal-line b { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cal-line span { flex: none; opacity: .85; font-variant-numeric: tabular-nums; }
+.cal-line span { flex: none; font-variant-numeric: tabular-nums; }
 .cal-line:is(.shift, .all, .ev)::before { content: ""; flex: none; width: 3px; height: 12px; border-radius: 2px; background: var(--ev-bar); }
 .cal-line.shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); color: var(--shift-ink); }
 .cal-line.shift::before { background: var(--shift-bar); }

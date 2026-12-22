@@ -87,7 +87,8 @@ import WidgetKit
                 line(), item("Cut", #selector(NSText.cut), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
                 item("Paste", #selector(NSText.paste), "v"), item("Select All", #selector(NSText.selectAll), "a")]),
             menu("View", [
-                own("Week", #selector(go), "1", to: "week"), own("Month", #selector(go), "2", to: "month"), own("Stats", #selector(go), "3", to: "stats"),
+                own("Overview", #selector(go), "1", to: "overview"), own("Week", #selector(go), "2", to: "week"), own("Month", #selector(go), "3", to: "month"),
+                own("Stats", #selector(go), "4", to: "stats"),
                 line(), own("Today", #selector(go), "t", to: "week/today"),
                 line(), own("Reload", #selector(reload), "r"),
                 item("Enter Full Screen", #selector(NSWindow.toggleFullScreen), "f", .control)]),

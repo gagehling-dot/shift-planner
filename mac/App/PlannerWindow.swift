@@ -18,32 +18,41 @@ import WebKit
 
     override init() {
         let config = WKWebViewConfiguration()
-        config.applicationNameForUserAgent = "ShiftPlannerMac" // the planner recognises the app by this (js/signin.js)
+        config.applicationNameForUserAgent = "ShiftPlannerMac/2" // the planner recognises the app by this (js/signin.js); /2: its page leaves room at the top (html.mac)
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: config)
-        window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isInspectable = Self.site.scheme == "http"
-        web.underPageBackgroundColor = Self.sand
+        web.underPageBackgroundColor = Self.back
         window.title = "Shift Planner"
-        window.titleVisibility = .hidden // the planner's own header says it
+        window.titleVisibility = .hidden // the planner's sidebar says it
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = Self.sand
-        window.appearance = NSAppearance(named: .aqua) // the planner has no dark mode yet
+        window.backgroundColor = Self.back
         window.isReleasedWhenClosed = false
         window.contentMinSize = NSSize(width: 900, height: 620) // narrower or lower would switch to the phone's layout
-        window.contentView = web
+        // The page reaches up under the window's buttons. This strip on top of it moves the window.
+        let content = NSView(frame: web.frame), strip = DragStrip(frame: NSRect(x: 0, y: web.frame.height - 26, width: web.frame.width, height: 26))
+        web.autoresizingMask = [.width, .height]
+        strip.autoresizingMask = [.width, .minYMargin]
+        content.addSubview(web)
+        content.addSubview(strip)
+        window.contentView = content
         window.center()
         window.setFrameAutosaveName("planner")
     }
-    private static let sand = NSColor(srgbRed: 0xf4 / 255, green: 0xf2 / 255, blue: 0xee / 255, alpha: 1)
+    /// The page's own background, light and dark (--bg in css/styles.css).
+    private static let back = NSColor(name: nil) { look in
+        look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 0x20 / 255, green: 0x26 / 255, blue: 0x2f / 255, alpha: 1) : NSColor(srgbRed: 0xfb / 255, green: 0xfa / 255, blue: 0xf7 / 255, alpha: 1)
+    }
 
     /// Brings the window to the front; `place` is a planner address such as "week" or "day/2026-12-24".
     func show(_ place: String? = nil) {
         if !loaded {
             loaded = true
-            web.load(URLRequest(url: URL(string: "#" + (place ?? "week"), relativeTo: Self.site)!.absoluteURL))
+            web.load(URLRequest(url: URL(string: "#" + (place ?? "overview"), relativeTo: Self.site)!.absoluteURL))
         } else if let place {
             web.evaluateJavaScript("location.hash = '#\(place)'")
         }
@@ -106,9 +115,9 @@ import WebKit
         // Stopped on purpose: a newer load, or a link that went to the browser.
         if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
         web.loadHTMLString("""
-        <meta charset="utf-8"><body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:#f4f2ee;color:#2f3633;font:16px 'Avenir Next',system-ui">
+        <meta charset="utf-8"><meta name="color-scheme" content="light dark"><body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:light-dark(#fbfaf7,#20262f);color:light-dark(#26302c,#f3f5f8);font:16px system-ui">
         <div>Can’t reach the planner. Are you online?</div>
-        <a href="\(Self.site.absoluteString)" style="background:#2f3633;color:#fff;text-decoration:none;border-radius:8px;padding:8px 16px">Try again</a>
+        <a href="\(Self.site.absoluteString)" style="background:light-dark(#3f7a5e,#8fc3a8);color:light-dark(#fff,#14201a);text-decoration:none;border-radius:8px;padding:8px 16px">Try again</a>
         """, baseURL: nil)
     }
     func webViewWebContentProcessDidTerminate(_ v: WKWebView) { reload() }
@@ -145,5 +154,20 @@ import WebKit
     }
     func download(_ d: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if (error as NSError).code != NSURLErrorCancelled { alert("The file couldn’t be saved: \(error.localizedDescription)", cancel: false) { _ in } }
+    }
+}
+
+/// The window's title bar is part of the page, and a web view keeps the mouse to itself. So this strip takes over the title bar's job.
+private final class DragStrip: NSView {
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) {
+        guard event.clickCount == 2 else { window?.performDrag(with: event); return }
+        // What a double-click on a title bar does is a choice in System Settings.
+        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+        case "Minimize": window?.performMiniaturize(nil)
+        case "None": break
+        default: window?.performZoom(nil)
+        }
     }
 }
