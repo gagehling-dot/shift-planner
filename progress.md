@@ -3,6 +3,9 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Mac app, step 2 (23 Dec 2026), also in the desktop browser, phone unchanged: sidebar with the next shift, Overview as the start screen, the widget's softer look,
+  dark mode with the Mac, one + Add button in Week, Month fills the window and shows names, shortcuts ⌘1–⌘4. Checked with example data in light and dark at 900–1700 wide;
+  every phone screen compared with the old version, no differences. Not tried in the app: dragging the window by its top strip, the .ics file dialog, copy and paste
 - Mac app, step 1: "Shift Planner" in ~/Applications replaces "Shift Planner Widget": own window, menus (⌘1 Week, ⌘2 Month, ⌘3 Stats, ⌘T Today),
   widget clicks open it, sign-in through the browser, works offline. Tested with example data: files, undo, day links, offline start, data kept after a rebuild
 - Mac widget: clicks on tabs, arrows and days redraw in 0.1–0.2 seconds (was about 3); the large size is its own widget now ("Shift Planner with tabs"); only plans in Next and the small ↗ open the planner, other clicks do nothing
@@ -52,12 +55,8 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
-- Mac widget: installed on the Mac 22 Dec 2026. Still to check on the real calendar: shifts, normal days, category colours (need the live site updated and
-  one sync), clicks opening the planner. Then use it a few days and collect what bothers
-- Mac app: sign in for real (Settings → Sync → Connect Google, then keep Google Drive's copy); not yet checked with the real account.
-  Also not tried in the app: .ics import, copy and paste
-- Mac app, next steps (clickable design in `mockups/mac-app.html`): 2. Overview as the start screen, the widget's softer look, dark mode, a calmer toolbar,
-  Month filling the window. 3. Quick add (⌘K) and the menu bar. 4. Rhythm (month hour by hour) and Free time. No Day dial for now
+- Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
+- Mac app, next steps (clickable design in `mockups/mac-app.html`): 3. Quick add (⌘K) and the menu bar. 4. Rhythm (month hour by hour) and Free time. No Day dial for now
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
   days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button

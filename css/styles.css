@@ -1167,7 +1167,7 @@ html.desk .btn:hover { background: var(--sage); }
 html.desk .btn.primary, html.desk .tasks-btn.open, html.desk .hours-btn.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 html.desk .btn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
 html.desk .btn.primary .muted { color: inherit; }
-html.desk .tasks-btn.open .tasks-count { background: color-mix(in srgb, var(--on-accent) 14%, transparent); color: inherit; }
+html.desk .tasks-btn.open .tasks-count { background: transparent; color: inherit; }
 html.desk .seg-toggle, html.desk .segmented, html.desk .segmented button { border-radius: 8px; }
 html.desk .toolbar { padding: .75rem 1.1rem; }
 html.desk .toolbar-title { font-size: 1.2rem; }
@@ -1283,7 +1283,7 @@ html.desk .ov-page .ov-head .btn:hover { background: var(--sage); }
 .ov-mday.sel:nth-child(7n + 1) { border-radius: 8px 0 0 8px; }
 .ov-mday.sel:nth-child(7n) { border-radius: 0 8px 8px 0; }
 .ov-mday:hover b { background: var(--sage); }
-.ov-mday.other { opacity: .55; }
+.ov-mday.other { opacity: .72; }
 .ov-mday b { display: grid; place-items: center; width: 21px; height: 19px; border-radius: 999px; font-weight: 500; font-size: .8rem; }
 .ov-mday i { font-style: normal; font-weight: 600; font-size: .68rem; line-height: 13px; height: 13px; border-radius: 4px; padding: 0 5px; }
 .ov-mday i.is-shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); color: var(--shift-ink); }
@@ -1336,7 +1336,7 @@ html.desk .cal-cell { min-height: 0; min-width: 0; padding: .3rem .35rem; overfl
 html.desk .cal-cell.weekend { background: color-mix(in srgb, var(--surface) 45%, var(--bg)); }
 html.desk .cal-cell.today { background: color-mix(in srgb, var(--today) 60%, var(--surface)); }
 html.desk .cal-cell.other { opacity: 1; background: var(--bg); }
-html.desk .cal-cell.other > * { opacity: .65; }
+html.desk .cal-cell.other > * { opacity: .72; }
 @media (hover: hover) { html.desk .cal-grid .cal-cell:hover { background: var(--hover); } }
 html.desk .cal-head { background: var(--bg); }
 html.desk .summary { flex: none; padding: .7rem 1.2rem .8rem; }

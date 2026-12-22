@@ -18,10 +18,10 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - No tests and no linter. Check changes in the browser, at desktop width and at phone width (≤700px).
 
 ## Files
-- `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
+- `index.html` – shell: sidebar (desktop), bottom tabs (phone), `#view` container. A short script sets `html.desk` / `html.mac` before anything is drawn.
 - `privacy.html` – the privacy page Google asks for; keep it true when the app's Google access or the helper changes.
-- `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
-  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the widgets), `#week/…` its week. No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
+- `js/app.js` – hash router: `#overview #day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
+  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the widgets), `#week/…` its week. No hash opens Overview on desktop, Day on phone (`#overview` there opens Day too). Phone: Stats and Settings sit in the ☰ menu.
   A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
   full week grid; `isPhone()` is false there.
 - `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
@@ -29,6 +29,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/schedule.js` – turns stored data into what a day looks like: shifts on a day, automatic
   normal days, repeating blocks, free gaps, lane layout.
 - `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
+- `js/overview.js` – desktop start screen (what's next, week, small month, tasks) and the sidebar's next shift. View only, apart from tasks.
 - `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
 - `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
 - `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
@@ -45,6 +46,10 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/undo.js` – "Deleted … · Undo" note. Every delete the user makes goes through `removeWithUndo()` (or `undoPoint()`).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
+  **Mac and desktop look different from the phone:** `html.desk` (`isDesk()` in `phone.js`) is set when it is neither the phone nor the sideways phone.
+  Desktop styles sit under `html.desk`, dark mode under `html.desk` + `prefers-color-scheme: dark`; the phone is always light.
+  Colours are variables in `:root` (the phone's values), `html.desk` overrides them: use those, no new fixed colours. Values follow `mac/Widget/Look.swift`.
+  Variables made from an item's own `--c` go on `html.desk [style*="--c"]`. `html.mac` = inside the Mac app (26px left free at the top), `html.folded` = narrow sidebar.
 - `android/` – the phone's home-screen widget, a small separate Android app (plain Java, no Gradle, no libraries, no internet
   permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` and `MonthGrid.java` draw
   those tabs as pictures (shared helpers and light/dark colours in `Pen.java`), `NextList.java` makes the Next list,
@@ -54,7 +59,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
 - `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.
   `App/PlannerWindow.swift` shows the live site in a web view, so pushed changes arrive without a new build; it adds file dialogs, confirm boxes and
-  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus and the `shiftplanner://` links (`day/…`, `help`, `signin`).
+  a strip at the top to drag the window, says `ShiftPlannerMac/2` in its browser name, and
+  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus (⌘1 Overview, ⌘2 Week, ⌘3 Month, ⌘4 Stats, ⌘T Today, ⌘, Settings) and the `shiftplanner://` links (`day/…`, `help`, `signin`).
   Google sign-in happens in the browser and comes back through `shiftplanner://signin` (see `inMacApp` in `js/signin.js`).
   Testing: `mac/build.sh only`, then open the app with `--args -site http://127.0.0.1:5317/` (there the sign-in helper counts as on; `localhost` has it off).
   The widget is view only. It reads the two Shift Planner calendars from the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,
@@ -84,9 +90,9 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `homeOffice` is a list of dates: only a marker, shifts and hours stay as they are.
 - `reminders` on shifts, blocks and tasks: `[{ min }]` (minutes before) or `[{ at: 'HH:MM' }]` (that day).
   Only sent to Google once an item has had reminders, so other events aren't re-sent.
-- `state.version` is the schema version (currently 11). **Any change to the stored shape needs a step in `migrate()`
+- `state.version` is the schema version (currently 12). **Any change to the stored shape needs a step in `migrate()`
   and a version bump**, so data already on the phone and in Drive keeps working.
-- Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup` (`DEVICE_SETTINGS`
+- Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup, sideFolded` (`DEVICE_SETTINGS`
   in `sync.js`). `gcal.js` and `gtasks.js` keep their own per-device run info in `localStorage`
   (`shiftplanner.gcal`, `shiftplanner.gtasks`); that is bookkeeping, not app state.
 
