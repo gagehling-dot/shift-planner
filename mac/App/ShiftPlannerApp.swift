@@ -2,10 +2,9 @@ import EventKit
 import SwiftUI
 import WidgetKit
 
-/// The app around the widget. A click in the widget comes here and goes on to the planner in the browser;
-/// opened by hand, it shows a small window about calendar access.
+/// The Mac app: the planner in its own window (PlannerWindow.swift), plus a small window about the widget's calendar access.
+/// Clicks in the widget and the way back from Google's sign-in page come in as shiftplanner:// links.
 @main struct ShiftPlannerApp {
-    static let site = "https://gagehling-dot.github.io/shift-planner/"
     @MainActor static func main() {
         let app = NSApplication.shared, delegate = Delegate()
         app.delegate = delegate
@@ -14,35 +13,87 @@ import WidgetKit
 }
 
 @MainActor final class Delegate: NSObject, NSApplicationDelegate {
-    private var window: NSWindow?
+    private lazy var planner = PlannerWindow()
+    private var setup: NSWindow?
     private var linked = false
 
+    func applicationWillFinishLaunching(_ n: Notification) { NSApp.mainMenu = menus() }
+    func applicationDidFinishLaunching(_ n: Notification) {
+        // A moment later, so a link that started the app decides what to show.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if !self.linked { self.planner.show() } }
+    }
     func application(_ app: NSApplication, open urls: [URL]) {
         guard let url = urls.first, url.scheme == "shiftplanner" else { return }
-        let day = url.lastPathComponent
-        if day == "help" { show(); return }
         linked = true
+        if url.host == "signin" { return planner.finishSignIn(url) }
+        let day = url.lastPathComponent
+        if day == "help" { return showSetup() }
         let known = day.range(of: #"^\d{4}-\d\d-\d\d$"#, options: .regularExpression) != nil
-        NSWorkspace.shared.open(URL(string: ShiftPlannerApp.site + "#day/" + (known ? day : "today"))!)
-        if window == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { app.terminate(nil) } }
+        planner.show("day/" + (known ? day : "today"))
     }
-    func applicationDidFinishLaunching(_ n: Notification) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if !self.linked { self.show() } }
-    }
-    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { show(); return false }
-    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
+    func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool { planner.show(); return false }
+    func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }
 
-    private func show() {
-        if window == nil {
+    @objc private func showSetup() {
+        if setup == nil {
             let w = NSWindow(contentViewController: NSHostingController(rootView: SetupView()))
             w.title = "Shift Planner widget"
             w.styleMask = [.titled, .closable]
             w.isReleasedWhenClosed = false
             w.center()
-            window = w
+            setup = w
         }
         NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        setup?.makeKeyAndOrderFront(nil)
+    }
+    @objc private func go(_ item: NSMenuItem) { planner.show(item.representedObject as? String) }
+    @objc private func undo() { planner.undo() }
+    @objc private func reload() { planner.show(); planner.reload() }
+
+    private func menus() -> NSMenu {
+        func menu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+            let top = NSMenuItem(), m = NSMenu(title: title)
+            m.items = items
+            top.submenu = m
+            return top
+        }
+        func item(_ title: String, _ action: Selector, _ key: String = "", _ extra: NSEvent.ModifierFlags = []) -> NSMenuItem {
+            let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            i.keyEquivalentModifierMask = extra.union(.command)
+            return i
+        }
+        func own(_ title: String, _ action: Selector, _ key: String = "", to place: String? = nil) -> NSMenuItem {
+            let i = item(title, action, key)
+            i.target = self
+            i.representedObject = place
+            return i
+        }
+        let line = NSMenuItem.separator
+        let windows = menu("Window", [
+            item("Minimize", #selector(NSWindow.performMiniaturize), "m"), item("Zoom", #selector(NSWindow.performZoom)),
+            line(), own("Shift Planner", #selector(go), "0")])
+        NSApp.windowsMenu = windows.submenu
+        let bar = NSMenu()
+        bar.items = [
+            menu("Shift Planner", [
+                item("About Shift Planner", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+                line(), own("Settings…", #selector(go), ",", to: "settings"), own("Widget Setup…", #selector(showSetup)),
+                line(), item("Hide Shift Planner", #selector(NSApplication.hide), "h"),
+                item("Hide Others", #selector(NSApplication.hideOtherApplications), "h", .option), item("Show All", #selector(NSApplication.unhideAllApplications)),
+                line(), item("Quit Shift Planner", #selector(NSApplication.terminate), "q")]),
+            menu("File", [item("Close Window", #selector(NSWindow.performClose), "w")]),
+            menu("Edit", [
+                own("Undo", #selector(undo), "z"), item("Redo", Selector(("redo:")), "z", .shift),
+                line(), item("Cut", #selector(NSText.cut), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
+                item("Paste", #selector(NSText.paste), "v"), item("Select All", #selector(NSText.selectAll), "a")]),
+            menu("View", [
+                own("Week", #selector(go), "1", to: "week"), own("Month", #selector(go), "2", to: "month"), own("Stats", #selector(go), "3", to: "stats"),
+                line(), own("Today", #selector(go), "t", to: "week/today"),
+                line(), own("Reload", #selector(reload), "r"),
+                item("Enter Full Screen", #selector(NSWindow.toggleFullScreen), "f", .control)]),
+            windows,
+        ]
+        return bar
     }
 }
 
@@ -59,7 +110,6 @@ struct SetupView: View {
             line(list != nil, "Normal days and colours found", "In the planner: Settings → Sync, switch on normal days for the widget. Then tick “\(PlannerData.listCalendar)” in the Calendar app.")
             Text("Add the widget: right-click the desktop → Edit Widgets → Shift Planner.").foregroundStyle(.secondary)
             HStack {
-                Button("Open the planner") { NSWorkspace.shared.open(URL(string: ShiftPlannerApp.site)!) }
                 Spacer()
                 Button("Check again") { Task { await check() } }.keyboardShortcut(.defaultAction)
             }

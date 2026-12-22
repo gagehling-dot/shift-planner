@@ -1062,11 +1062,11 @@ export function showWeekOf(dateStr) {
   location.hash = '#week';
 }
 // Open the Day tab on a date (from Month, the week bars, or a task).
-export function openDay(dateStr) {
+export function openDay(dateStr, tab = 'day') {
   view.dayStart = parse(dateStr);
   view.weekStart = startOfWeek(view.dayStart);
   view.scrolled = false;
-  location.hash = '#day';
+  location.hash = `#${tab}`;
 }
 // Tasks tab: put a task on the calendar and show it in the Day tab.
 export function placeTaskAndOpen(task) {

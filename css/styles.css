@@ -1080,3 +1080,10 @@ body.landscape .view-menu { right: 0; left: auto; }
 :is(body.phone, body.landscape) .task-grip { padding: .65rem .5rem; margin-top: 2px; }
 :is(body.phone, body.landscape) .task-delete { display: none; }
 :is(body.phone, body.landscape) .task-done-toggle { min-height: 40px; }
+
+/* ---------- in the browser, after signing in for the Mac app ---------- */
+.to-app {
+  position: fixed; inset: 0; z-index: 100; background: var(--bg); padding: 1rem; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem;
+}
+.to-app .btn { text-decoration: none; }

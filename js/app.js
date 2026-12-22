@@ -34,14 +34,14 @@ const current = () => {
   return isPhone() ? 'day' : 'week';
 };
 
-// Links to one day, used by the phone widget: #day/2026-12-24 or #day/today. The date is taken out of
+// Links to one day, used by the widgets: #day/2026-12-24 or #day/today (#week/… opens its week). The date is taken out of
 // the address afterwards, so the same link works again later.
 function openLinkedDay() {
-  const day = /^#day\/(today|\d{4}-\d\d-\d\d)$/.exec(location.hash)?.[1];
+  const [, tab, day] = /^#(day|week)\/(today|\d{4}-\d\d-\d\d)$/.exec(location.hash) || [];
   if (!day) return;
   const date = day === 'today' ? iso(today()) : day;
-  history.replaceState(null, '', '#day');
-  if (iso(parse(date)) === date) openDay(date);
+  history.replaceState(null, '', `#${tab}`);
+  if (iso(parse(date)) === date) openDay(date, tab);
 }
 
 function render() {

@@ -8,7 +8,7 @@
 // The copy from before is kept in this browser (SAFETY_KEY).
 import { getState, update, replaceAll, onLocalChange } from './store.js';
 import { mergeStates, countChanges } from './merge.js';
-import { helperOn, hasPass, forgetPass, goSignIn, backFromGoogle, renew } from './signin.js';
+import { inMacApp, helperOn, hasPass, forgetPass, goSignIn, backFromGoogle, renew } from './signin.js';
 
 const CLIENT_ID = '951988140401-gdr46l4qcmq523edkvnavs05nevavgen.apps.googleusercontent.com';
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata https://www.googleapis.com/auth/userinfo.email';
@@ -77,6 +77,7 @@ async function ensureToken() {
 // Must be called from a tap (Google opens a small sign-in window, or its page if the helper is on).
 async function signIn(extraScope) {
   if (helperOn() && !helperDown) await goSignIn({ clientId: CLIENT_ID, scope: wantedScopes(extraScope), email: meta.email, next: extraScope || 'connect' });
+  if (inMacApp) { helperDown = false; throw new Error('The sign-in helper couldn’t be reached. Please try again later.'); } // Google's window doesn't work there
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
