@@ -33,5 +33,6 @@ rm -rf build/out/Release
 "$LS" -R -f "$APP"
 pluginkit -a "$APP/Contents/PlugIns/ShiftWidget.appex"
 sleep 1
+pkill -f "$OLD/Contents/PlugIns/" || true
 pkill -f "$APP/Contents/PlugIns/" || true # it may have been started again with the old version number
 echo "Installed: $APP"
