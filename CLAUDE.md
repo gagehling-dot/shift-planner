@@ -19,6 +19,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 
 ## Files
 - `index.html` – shell: header tabs (desktop), bottom tabs (phone), `#view` container.
+- `privacy.html` – the privacy page Google asks for; keep it true when the app's Google access or the helper changes.
 - `js/app.js` – hash router: `#day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
   still work). No hash opens Week on desktop, Day on phone. Phone: Stats and Settings sit in the ☰ menu.
   A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
