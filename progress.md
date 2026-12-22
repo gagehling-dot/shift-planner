@@ -3,7 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
-- Events can run past midnight (22:00–01:00): shown on both days, End + and new 3h/4h buttons go past midnight, real end kept in Google Calendar and .ics imports. Events of 24 hours or more from Google are still cut at the first midnight
+- Events can run past midnight (22:00–01:00): shown on both days, End + and new 3h/4h buttons go past midnight, real end kept in Google Calendar and .ics imports. Events of 24 hours or more from Google are still cut at the first midnight. Checked on the real account and the widget (22 Dec 2026)
 - Android widget: tapping a day (5 days, Month) or an entry (Next) opens the app on that day
 - Clearer sync status: an amber button in the header says how many changes are only on this device (“3 not synced”, “Offline · 1 waiting”), or that Google Calendar wasn't updated; Settings → Sync says the same. Tested with a fake Google
 - Android widget: bigger tap areas for tabs and arrows; near misses around them do nothing instead of opening the app
@@ -47,7 +47,6 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
-- Late events: reopen the app on phone and Mac before adding the first one (an old version would cut it at midnight again), then check one in Google Calendar and the widget
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
   days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button
