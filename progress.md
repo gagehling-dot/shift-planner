@@ -47,6 +47,12 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
+- Mac widget (a small separate Mac app, like `android/`): look chosen 22 Dec 2026, `mockups/mac-widget.html`. Extra large (Next + 5 days + Month
+  side by side) is the main size; also Large with tabs, Medium, two Small. View only; clicks open the planner. It should read the two Shift Planner
+  calendars from the Mac's Calendar app (Google account must be added there, both calendars ticked).
+  Needs Xcode: without it a test widget built and signed, but macOS never loaded it, and clickable tabs/arrows need an Xcode tool.
+  First step once Xcode is there: a tiny test widget (signing, calendar access, one button). Then the real design
+- After that, the desktop web app: the widget's softer look, dark mode, a calmer toolbar, Month filling the window. An Overview screen can wait
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
   days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button
