@@ -9,7 +9,7 @@ import { removeWithUndo } from './undo.js';
 const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const panel = { showDone: false };
 
-export const dueLabel = (due, time) => {
+const dueLabel = (due, time) => {
   if (!due) return null;
   const t = iso(today());
   const at = time ? ` ${time}` : '';
@@ -163,7 +163,7 @@ const removeTask = (t) => removeWithUndo(`Deleted ${t.title}`, (st) => {
 });
 
 // Tasks still to do: by date and time, those without a date last.
-export const openTasks = (s) => s.tasks.filter((t) => !t.done)
+const openTasks = (s) => s.tasks.filter((t) => !t.done)
   .sort((a, b) => ((a.due || '9999') + (a.time || '99')).localeCompare((b.due || '9999') + (b.time || '99')) || a.title.localeCompare(b.title));
 
 export function taskPanel({ onDragStart, onPlace, onClose }) {

@@ -1080,13 +1080,13 @@ export function openItem(kind, id, date, min) {
   view.scrollToMin = min;
   location.hash = '#week';
 }
-// Tasks tab and Overview: put a task on the calendar and show it there.
-export function placeTaskAndOpen(task, tab = 'day') {
+// Tasks tab: put a task on the calendar and show it in the Day tab.
+export function placeTaskAndOpen(task) {
   if (!task.due && !plannedBlock(getState(), task.id)) return;
-  mode = tab;
+  mode = 'day';
   rootEl = document.getElementById('view');
   placeTask(task);
-  location.hash = `#${tab}`;
+  location.hash = '#day';
 }
 export function renderWeekView(root) { mode = 'week'; renderWeek(root); }
 // Night hours on/off: "24h" (on) shows the whole day, off shows only your useful hours.

@@ -1,10 +1,9 @@
-// Overview (Mac and desktop): today and what's next, the week, a small month and the open tasks on one page.
-// View only, apart from tasks: a click on a day or plan opens it in Week.
+// Overview (Mac and desktop): the week, a small month and what's next on one page.
+// View only: a click on a day or plan opens it in Week. Tasks live in Week, behind the Tasks button.
 import { getState, shiftType, blockType, locationName, shiftColor } from './store.js';
 import { shiftsOn, blocksOn, allDayOn, daySegments, freeGaps, layoutLanes, isDayOff, isVacation, isHomeOffice } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
-import { blockLabel, dueReminders, openDay, openItem, placeTaskAndOpen } from './week.js';
-import { dueLabel, openTasks, setTaskDone, taskDialog } from './tasks.js';
+import { blockLabel, openDay, openItem } from './week.js';
 import { addDays, endMin, endTime, fmtDay, fmtDayNum, fmtDur, fmtMonth, fmtWeekRange, iso, isWeekend, parse, startOfWeek, today, toMin, weekNumber } from './dates.js';
 import { h } from './ui.js';
 
@@ -70,18 +69,9 @@ export function nextShiftCard() {
   return null;
 }
 
-// ----- left: today and what's next -----
-function todayPart(s) {
+// ----- right, below the month: what's next -----
+function nextPart(s) {
   const ds = iso(today());
-  const now = nowMin();
-  const segs = daySegments(s, ds);
-  const left = sum(freeGaps(s, segs).map((g) => ({ ...g, start: Math.max(g.start, now) })).filter((g) => g.end > g.start));
-  const from = 6 * 60;
-  const x = (m) => `${(Math.max(m, from) - from) / (1440 - from) * 100}%`;
-  const w = (a, b) => `${(b - Math.max(a, from)) / (1440 - from) * 100}%`;
-  const holiday = berlinHoliday(ds);
-  const marks = [isVacation(s, ds) ? '🌴 Urlaub' : isDayOff(s, ds) ? 'Off' : '', holiday || '', isHomeOffice(s, ds) ? '🏠 Home office' : ''].filter(Boolean).join(' · ');
-
   let last = '';
   const list = upcoming(s).slice(0, 40).map((it) => [
     // What began yesterday and still runs belongs under Today.
@@ -90,18 +80,17 @@ function todayPart(s) {
       onclick: () => (it.id ? openItem(it.kind, it.id, it.date, it.start) : openDay(it.date, 'week')) },
       h('b', {}, it.name), h('span', { class: 'ov-wait' }, it.start < 0 ? '' : wait(it.date, it.start)), h('span', { class: 'ov-detail' }, it.detail)),
   ]);
-  return h('section', { class: 'ov-today' },
-    h('div', { class: 'ov-weekday' }, today().toLocaleDateString('en-GB', { weekday: 'long' })),
-    h('div', { class: 'ov-date' }, h('span', { class: 'ov-big' }, today().getDate()),
-      h('div', {}, h('b', {}, left ? `${fmtDur(left)} free` : 'No free time'), h('div', { class: 'muted' }, 'left today'))),
-    marks ? h('div', { class: 'ov-marks' }, marks) : null,
-    h('div', { class: 'ov-strip', title: '6:00 to midnight' },
-      segs.filter((g) => g.end > from).map((g) => h('i', { class: g.kind, style: { left: x(g.start), width: w(g.start, g.end), '--c': g.kind === 'shift' ? shiftColor(g.item) : blockType(g.item.typeId).color } })),
-      now >= from ? h('u', { style: { left: x(now) } }) : null),
+  return h('section', { class: 'ov-next' }, h('div', { class: 'ov-head' }, h('h2', {}, 'What’s next')),
     h('div', { class: 'ov-list' }, list.length ? list : h('p', { class: 'muted' }, `Nothing planned in the next ${LIST_DAYS} days.`)));
 }
 
-// ----- middle: the week -----
+// ----- left: the week -----
+function leftToday(s) {
+  const now = nowMin();
+  const left = sum(freeGaps(s, daySegments(s, iso(today()))).map((g) => ({ ...g, start: Math.max(g.start, now) })).filter((g) => g.end > g.start));
+  return left ? `${fmtDur(left)} free left today` : 'No free time left today';
+}
+
 function weekPart(s, redraw) {
   const days = Array.from({ length: 7 }, (_, i) => iso(addDays(view.week, i)));
   const ds0 = iso(today());
@@ -117,16 +106,18 @@ function weekPart(s, redraw) {
     const shift = g.kind === 'shift';
     const start = Math.max(g.start, from);
     const name = shift ? shiftType(x.typeId).name : blockLabel(x);
-    return h('button', {
-      class: `ov-box ${shift ? 'is-shift' : ''} ${g.end - start < 60 ? 'low' : ''} ${g.lanes > 1 ? 'thin' : ''}`, title: `${name} ${times(x)}`,
-      style: { '--c': shift ? shiftColor(x) : blockType(x.typeId).color, top: y(start), height: `${(g.end - start) / (1440 - from) * 100}%`, left: `calc(${g.lane / g.lanes * 100}% + 3px)`, width: `calc(${100 / g.lanes}% - 6px)` },
+    const el = h('button', {
+      class: `ov-box ${shift ? 'is-shift' : ''}`, title: `${name} ${times(x)}`, style: { '--c': shift ? shiftColor(x) : blockType(x.typeId).color },
       onclick: (e) => { e.stopPropagation(); openItem(shift ? 'shift' : 'ev', x.id, d, start); },
-    }, h('b', {}, shift ? shortName(name) : name), h('span', {}, g.continued ? `to ${shortTime(endTime(endMin(x)))}` : shortTimes(x)));
+    }, h('b', {}, shift ? shortName(name) : name), h('span', {}));
+    el.plan = { el, shift, from: (start - from) / (1440 - from), to: (g.end - from) / (1440 - from), lane: g.lane, lanes: g.lanes, time: g.continued ? `to ${shortTime(endTime(endMin(x)))}` : shortTimes(x), start: g.continued ? '' : shortTime(x.start) };
+    return el;
   };
+  const column = (list, d) => [...layoutLanes(list.filter((g) => g.kind === 'shift')), ...layoutLanes(list.filter((g) => g.kind !== 'shift'))].map((g) => box(g, d));
   const allDay = s.allDay.filter((e) => e.start <= days[6] && e.end >= days[0]);
 
   return h('section', { class: 'ov-week' },
-    h('div', { class: 'ov-head' }, h('h2', {}, fmtWeekRange(view.week), h('span', { class: 'muted' }, ` · W${weekNumber(view.week)}`)), h('span', { class: 'spacer' }),
+    h('div', { class: 'ov-head' }, h('h2', {}, fmtWeekRange(view.week), h('span', { class: 'muted' }, ` · W${weekNumber(view.week)}`)), h('span', { class: 'ov-left' }, leftToday(s)), h('span', { class: 'spacer' }),
       h('button', { class: 'btn', title: 'Week before', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', onclick: () => go(0) }, 'Today'), h('button', { class: 'btn', title: 'Week after', onclick: () => go(1) }, '›')),
     h('div', { class: 'ov-cols' }, h('span'),
       days.map((d) => {
@@ -142,12 +133,54 @@ function weekPart(s, redraw) {
       h('div', { class: 'ov-hours' }, hours.map((hr) => h('span', { style: { top: y(hr * 60) } }, hr))),
       days.map((d, i) => h('div', { class: `ov-col ${d === ds0 ? 'today' : ''} ${isWeekend(parse(d)) ? 'weekend' : ''}`, onclick: () => openDay(d, 'week') },
         hours.map((hr) => h('hr', { style: { top: y(hr * 60) } })),
-        layoutLanes(segs[i].filter((g) => g.end > from)).map((g) => box(g, d)),
+        column(segs[i].filter((g) => g.end > from), d),
         d === ds0 && nowMin() >= from ? h('div', { class: 'ov-now', style: { top: y(nowMin()) } }) : null))),
     h('div', { class: 'ov-cols ov-free' }, h('span', { class: 'muted' }, 'free'), days.map((d, i) => h('span', {}, shortDur(sum(freeGaps(s, segs[i])))))));
 }
 
-// ----- right: the month and the tasks -----
+// Places the plans of one day. As in the phone widget, a shift fills the day and events lie on top of it, a little moved in.
+// An event that begins while another one runs lies on top of that one too; only when both begin together they sit side by side.
+const NAME = 17, STEP = 16, LINE = 16.5; // px: room for a name, how far things move in, height of a line of text
+function placePlans(col) {
+  const H = col.clientHeight, W = col.clientWidth;
+  if (!H) return;
+  const all = [...col.querySelectorAll('.ov-box')].map(({ plan }) => { const top = plan.from * H; return { ...plan, top, end: Math.max(plan.to * H, top + 16) }; }).sort((a, b) => a.top - b.top || b.end - a.end);
+  const meet = (a, b) => a !== b && a.top < b.end - 1 && b.top < a.end - 1;
+  const groups = []; // events that begin together
+  for (const x of all) {
+    if (x.shift) { const w = (W - 4) / x.lanes; Object.assign(x, { z: 1, left: 3 + x.lane * w, width: w - 2 }); continue; }
+    const g = groups.find((q) => x.top - q[0].top < NAME && q.some((y) => meet(x, y)));
+    if (g) g.push(x); else groups.push([x]);
+  }
+  groups.forEach((g, k) => {
+    const under = groups.slice(0, k).filter((q) => q.some((y) => g.some((x) => meet(x, y))));
+    const over = under.length > 0 || all.some((y) => y.shift && g.some((x) => meet(x, y)));
+    const left = Math.min(W * .45, Math.max(over && !under.length ? 3 + STEP : 3, ...under.map((q) => q.at + STEP)));
+    g.at = left;
+    g.forEach((x, i) => { const w = (W - 3 - left) / g.length; Object.assign(x, { z: k + 2, over, split: g.length > 1, left: left + i * w, width: w - (i < g.length - 1 ? 2 : 0) }); });
+  });
+  for (const x of all) {
+    // The name goes in the first part that nothing covers.
+    let from = x.top, to = x.end;
+    for (const y of all.filter((o) => o.z > x.z && meet(x, o))) { if (y.top - from >= NAME - 1) { to = y.top; break; } from = Math.max(from, y.end + 1); }
+    const room = Math.max(0, to - from), pad = Math.min(4, Math.max(0, (room - LINE) / 2));
+    const lines = Math.max(1, Math.min(3, Math.floor((room - pad) / LINE)));
+    const [name, time] = x.el.children;
+    x.el.classList.toggle('over', !!x.over);
+    x.el.classList.toggle('split', !!x.split);
+    Object.assign(x.el.style, { top: `${x.top}px`, height: `${x.end - x.top - 1}px`, left: `${x.left}px`, width: `${x.width}px`, zIndex: x.z, paddingTop: `${from - x.top + pad}px` });
+    name.style.webkitLineClamp = lines;
+    name.style.visibility = room < 12 ? 'hidden' : '';
+    time.textContent = x.time;
+    time.style.display = '';
+    if (pad + name.offsetHeight + time.offsetHeight > room + 1) time.style.display = 'none';
+    else if (time.scrollWidth > time.clientWidth) time.textContent = x.start || x.time; // too narrow: only when it begins
+  }
+}
+// Again whenever the window or the sidebar changes size.
+const weekSize = new ResizeObserver(([e]) => e.target.querySelectorAll('.ov-col').forEach(placePlans));
+
+// ----- right: the month, drawn like the phone widget's -----
 function monthPart(s, redraw) {
   const m = view.month || monthOf(addDays(view.week, 3));
   const first = startOfWeek(m);
@@ -156,35 +189,21 @@ function monthPart(s, redraw) {
   const cells = Array.from({ length: weeks * 7 }, (_, i) => {
     const d = addDays(first, i);
     const ds = iso(d);
-    const x = shiftsOn(s, ds).sort((a, b) => isNormal(a) - isNormal(b))[0];
+    const shifts = shiftsOn(s, ds).sort((a, b) => a.start.localeCompare(b.start));
     const evs = blocksOn(s, ds);
-    const code = isVacation(s, ds) ? h('i', { class: 'vac' }, 'U') : isDayOff(s, ds) ? h('i', { class: 'off' }, 'Off')
-      : x ? h('i', { class: isNormal(x) ? 'normal' : 'is-shift', style: { '--c': shiftColor(x) } }, shiftType(x.typeId).short) : h('i');
+    const home = isHomeOffice(s, ds) ? '🏠' : '';
+    const code = isVacation(s, ds) ? h('i', { class: 'vac' }, '🌴') : isDayOff(s, ds) ? h('i', { class: 'off' }, 'Off')
+      : shifts.length ? shifts.slice(0, 2).map((x, n) => h('i', { class: 'is-shift', style: { '--c': shiftColor(x) } }, `${n ? '' : home}${shiftType(x.typeId).short}`)) : home ? h('i', {}, home) : null;
     return h('button', {
-      class: ['ov-mday', d.getMonth() !== m.getMonth() && 'other', ds === iso(today()) && 'today', iso(startOfWeek(d)) === iso(view.week) && 'sel'].filter(Boolean).join(' '),
-      title: [fmtDayNum(d), berlinHoliday(ds), x && shiftType(x.typeId).name, ...evs.map(blockLabel)].filter(Boolean).join('\n'),
+      class: ['ov-mday', d.getMonth() !== m.getMonth() && 'other', ds === iso(today()) && 'today', berlinHoliday(ds) && 'holiday'].filter(Boolean).join(' '),
+      title: [fmtDayNum(d), berlinHoliday(ds), ...shifts.map((x) => shiftType(x.typeId).name), home && 'Home office', ...evs.map(blockLabel)].filter(Boolean).join('\n'),
       onclick: () => { view.week = startOfWeek(d); view.month = m; redraw(); },
-    }, h('b', {}, d.getDate()), code, h('span', { class: 'ov-dots' }, evs.slice(0, 3).map((b) => h('u', { style: { '--c': blockType(b.typeId).color } }))));
+    }, h('b', {}, d.getDate()), h('span', { class: 'ov-codes' }, code), h('span', { class: 'ov-dots' }, evs.slice(0, 2).map((b) => h('u', { style: { '--c': blockType(b.typeId).color } }))));
   });
   return h('section', { class: 'ov-month' },
     h('div', { class: 'ov-head' }, h('h2', {}, fmtMonth(m)), h('span', { class: 'spacer' }),
       h('button', { class: 'btn', title: 'Month before', onclick: () => go(-1) }, '‹'), h('button', { class: 'btn', title: 'Month after', onclick: () => go(1) }, '›')),
     h('div', { class: 'ov-mgrid' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => h('span', { class: 'muted' }, d)), cells));
-}
-
-function tasksPart(s) {
-  const open = openTasks(s);
-  const onPlace = (t) => placeTaskAndOpen(t, 'week');
-  return h('section', { class: 'ov-tasks' },
-    h('div', { class: 'ov-head' }, h('h2', {}, 'Tasks'), h('span', { class: 'muted' }, open.length || ''), h('span', { class: 'spacer' }),
-      h('button', { class: 'btn', title: 'Add a task', onclick: () => taskDialog(null, { onPlace }) }, '+')),
-    open.length ? h('ul', {}, open.map((t) => {
-      const due = dueLabel(t.due, t.time);
-      return h('li', { style: { '--c': blockType(t.typeId).color } },
-        h('button', { class: 'task-check', title: 'Mark as done', 'aria-label': `Mark “${t.title}” as done`, onclick: () => setTaskDone(t.id, true) }),
-        h('button', { class: 'ov-task', title: 'Open the task', onclick: () => taskDialog(t, { onPlace }) },
-          h('span', {}, t.title), h('span', { class: `task-due ${due?.cls || ''}` }, due ? due.text : fmtDur(t.minutes))));
-    })) : h('p', { class: 'muted' }, 'Nothing open.'));
 }
 
 export function renderOverview(root) {
@@ -195,8 +214,10 @@ export function renderOverview(root) {
     view.day = now;
   }
   const redraw = () => renderOverview(root);
-  // Lists keep their scroll position when redrawn.
-  const tops = ['.ov-list', '.ov-tasks ul'].map((q) => [q, root.querySelector(q)?.scrollTop || 0]);
-  root.replaceChildren(h('div', { class: 'ov-page' }, todayPart(s), weekPart(s, redraw), h('div', { class: 'ov-side' }, monthPart(s, redraw), tasksPart(s))));
-  tops.forEach(([q, y]) => { const el = root.querySelector(q); if (el) el.scrollTop = y; });
+  const top = root.querySelector('.ov-list')?.scrollTop || 0; // the list keeps its place when redrawn
+  root.replaceChildren(h('div', { class: 'ov-page' }, weekPart(s, redraw), h('div', { class: 'ov-side' }, monthPart(s, redraw), nextPart(s))));
+  root.querySelector('.ov-list').scrollTop = top;
+  root.querySelectorAll('.ov-col').forEach(placePlans);
+  weekSize.disconnect();
+  weekSize.observe(root.querySelector('.ov-grid'));
 }

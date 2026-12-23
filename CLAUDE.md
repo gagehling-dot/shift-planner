@@ -29,7 +29,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/schedule.js` – turns stored data into what a day looks like: shifts on a day, automatic
   normal days, repeating blocks, free gaps, lane layout.
 - `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
-- `js/overview.js` – desktop start screen (what's next, week, small month, tasks) and the sidebar's next shift. View only, apart from tasks.
+- `js/overview.js` – desktop start screen (week, small month like the phone widget's, what's next) and the sidebar's next shift. View only.
+  `placePlans()` lays plans of the same time on top of each other, measured in px and redone on every resize.
 - `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
 - `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
 - `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
