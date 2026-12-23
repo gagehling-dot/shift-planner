@@ -3,6 +3,9 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Mac app, step 4 (23 Dec 2026), also in the desktop browser: Rhythm (⌘5), the whole month with one line per day and free time in green. Pick a task or activity on the left,
+  the stretches it fits into light up, a click puts it there (15-minute steps, undo). 8 hours after a night shift are marked. This was the last step of the design
+  in `mockups/mac-app.html`. Checked with example data at 900–1700 wide, light and dark, mouse and keyboard; free hours equal Week and Overview; phone unchanged
 - Mac app, step 3 (23 Dec 2026): Quick add (⌘K or the sidebar's button, also in the desktop browser) takes a typed line in English or German and adds an event, shift, task,
   Urlaub, home office or day off, with preview and undo. An icon in the Mac's menu bar with free time left, the next 4 plans and the same typed line. "Open at Login" switch, off at first.
   Checked with 117 typed lines and example data, light and dark, without connection; the phone's screens are the same as before.
@@ -68,7 +71,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## Next up
 - Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
-- Mac app, next steps (clickable design in `mockups/mac-app.html`): 4. Rhythm (month hour by hour) and Free time. No Day dial for now
+- Mac app: all four steps of the design are done. Use it a few days and collect what bothers
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
   days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button

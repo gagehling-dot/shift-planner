@@ -1401,6 +1401,8 @@ html.desk .rh-page { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
 .rh-ghost b { overflow: hidden; white-space: nowrap; font-weight: 600; }
 .rh-tip { position: absolute; bottom: calc(100% + 4px); z-index: 70; transform: translateX(-50%); pointer-events: none; padding: .2rem .5rem; border-radius: 6px; background: var(--ink); color: var(--bg); font-size: .78rem; font-weight: 600; white-space: nowrap; }
 .rh-tip.below { bottom: auto; top: calc(100% + 4px); }
+/* the undo note goes to the top here: at the bottom it would cover the last days */
+html.desk:has(.rh-page) .undo-toast { top: calc(var(--top) + 8px); bottom: auto; left: auto; right: 160px; transform: none; padding-top: .3rem; padding-bottom: .3rem; }
 @media (max-width: 1240px) { html.desk .rh-page { grid-template-columns: 200px minmax(0, 1fr); gap: 18px; } }
 @media (max-width: 860px) { html.desk .rh-page { flex: 1; grid-template-columns: 170px minmax(0, 1fr); grid-template-rows: none; } }
 

@@ -20,8 +20,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 ## Files
 - `index.html` – shell: sidebar (desktop), bottom tabs (phone), `#view` container. A short script sets `html.desk` / `html.mac` before anything is drawn.
 - `privacy.html` – the privacy page Google asks for; keep it true when the app's Google access or the helper changes.
-- `js/app.js` – hash router: `#overview #day #week #month #tasks #stats #settings` (old links `#roster`, `#setup`
-  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the widgets), `#week/…` its week. No hash opens Overview on desktop, Day on phone (`#overview` there opens Day too). Phone: Stats and Settings sit in the ☰ menu.
+- `js/app.js` – hash router: `#overview #day #week #month #rhythm #tasks #stats #settings` (old links `#roster`, `#setup`
+  still work). `#day/2026-12-24` or `#day/today` opens that day (used by the widgets), `#week/…` its week. No hash opens Overview on desktop, Day on phone (`#overview` and `#rhythm` there open Day too). Phone: Stats and Settings sit in the ☰ menu.
   A phone turned sideways (`body.landscape`, see `phone.js`) gets a left rail, a compact toolbar and the
   full week grid; `isPhone()` is false there.
 - `js/store.js` – **the only place state lives.** Defaults, `migrate()`, `update()`, `subscribe()`,
@@ -32,6 +32,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `js/dates.js` – date/time helpers. `js/holidays.js` – Berlin public holidays.
 - `js/overview.js` – desktop start screen (week, small month like the phone widget's, what's next) and the sidebar's next shift. View only.
   `placePlans()` places plans in px and fits their text, redone on every resize.
+- `js/rhythm.js` – desktop only: the month hour by hour, one line per day, and "What I want to do" (open tasks and activities). `fits()` gives the free stretches
+  something fits into, a click adds it there. Moving and resizing stays in Week. Overlaps come from `stackPlans()` with left/right instead of top/bottom.
 - `js/week.js` – desktop week grid + phone Day view (biggest file: drag, resize, stamp bar, toolbars).
 - `js/weekbars.js` – phone Week tab. `js/roster.js` – Month view + shift painting.
 - `js/stats.js` (week / month / year), `js/plan.js` (weekly planning panel), `js/tasks.js` (task panel + task dialog).
@@ -65,7 +67,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.
   `App/PlannerWindow.swift` shows the live site in a web view, so pushed changes arrive without a new build; it adds file dialogs, confirm boxes and
   a strip at the top to drag the window, says `ShiftPlannerMac/2` in its browser name, and
-  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus (⌘1 Overview, ⌘2 Week, ⌘3 Month, ⌘4 Stats, ⌘T Today, ⌘K Quick add, ⌘, Settings), Open at Login, and the `shiftplanner://` links (`day/…`, `help`, `signin`).
+  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus (⌘1 Overview, ⌘2 Week, ⌘3 Month, ⌘4 Stats, ⌘5 Rhythm, ⌘T Today, ⌘K Quick add, ⌘, Settings), Open at Login, and the `shiftplanner://` links (`day/…`, `help`, `signin`).
   `App/MenuBar.swift` is the icon at the top right of the screen and its panel. It shows what `js/macbridge.js` sends (not the Mac's calendar) and keeps the last plans for
   when there is no connection. The page keeps running while its window is closed. What is typed there is read and added by the page, so the rules are only in `js/quickadd.js`.
   Google sign-in happens in the browser and comes back through `shiftplanner://signin` (see `inMacApp` in `js/signin.js`).
