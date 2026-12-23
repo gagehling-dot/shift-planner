@@ -3,9 +3,9 @@
 A1 = {isa = PBXProject; attributes = { LastUpgradeCheck = 2700; }; buildConfigurationList = C0; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base); mainGroup = G0; productRefGroup = G3; projectDirPath = ""; projectRoot = ""; targets = (T1, T2); };
 G0 = {isa = PBXGroup; children = (G1, G2, G3); sourceTree = "<group>"; };
 G1 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>"; };
-/* The app also uses the calendar reading, for its small window. */
+/* The app also uses the calendar reading and the colours, for its small window and the menu bar panel. */
 G2 = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EX); path = Widget; sourceTree = "<group>"; };
-EX = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (PlannerData.swift); target = T1; };
+EX = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (PlannerData.swift, Look.swift); target = T1; };
 G3 = {isa = PBXGroup; children = (P1, P2); name = Products; sourceTree = "<group>"; };
 P1 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Shift Planner.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 P2 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShiftWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };

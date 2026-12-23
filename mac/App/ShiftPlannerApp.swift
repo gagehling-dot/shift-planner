@@ -12,13 +12,17 @@ import WidgetKit
     }
 }
 
-@MainActor final class Delegate: NSObject, NSApplicationDelegate {
+@MainActor final class Delegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var planner = PlannerWindow()
     private var setup: NSWindow?
     private var linked = false
+    private var menuBar: MenuBar?
+    private let atLogin = NSMenuItem(title: "Open at Login", action: #selector(openAtLogin), keyEquivalent: "")
 
     func applicationWillFinishLaunching(_ n: Notification) { NSApp.mainMenu = menus() }
     func applicationDidFinishLaunching(_ n: Notification) {
+        menuBar = MenuBar(planner)
+        if AtLogin.started { return planner.load() } // quietly: only the icon in the menu bar
         // A moment later, so a link that started the app decides what to show.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if !self.linked { self.planner.show() } }
     }
@@ -47,6 +51,9 @@ import WidgetKit
         setup?.makeKeyAndOrderFront(nil)
     }
     @objc private func go(_ item: NSMenuItem) { planner.show(item.representedObject as? String) }
+    @objc private func quickAdd() { planner.quickAdd() }
+    @objc private func openAtLogin() { AtLogin.toggle() }
+    func menuNeedsUpdate(_ menu: NSMenu) { atLogin.state = AtLogin.on ? .on : .off } // it can also be changed in System Settings
     @objc private func undo() { planner.undo() }
     @objc private func reload() { planner.show(); planner.reload() }
 
@@ -77,11 +84,11 @@ import WidgetKit
         bar.items = [
             menu("Shift Planner", [
                 item("About Shift Planner", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
-                line(), own("Settings…", #selector(go), ",", to: "settings"), own("Widget Setup…", #selector(showSetup)),
+                line(), own("Settings…", #selector(go), ",", to: "settings"), own("Widget Setup…", #selector(showSetup)), atLogin,
                 line(), item("Hide Shift Planner", #selector(NSApplication.hide), "h"),
                 item("Hide Others", #selector(NSApplication.hideOtherApplications), "h", .option), item("Show All", #selector(NSApplication.unhideAllApplications)),
                 line(), item("Quit Shift Planner", #selector(NSApplication.terminate), "q")]),
-            menu("File", [item("Close Window", #selector(NSWindow.performClose), "w")]),
+            menu("File", [own("Quick Add…", #selector(quickAdd), "k"), line(), item("Close Window", #selector(NSWindow.performClose), "w")]),
             menu("Edit", [
                 own("Undo", #selector(undo), "z"), item("Redo", Selector(("redo:")), "z", .shift),
                 line(), item("Cut", #selector(NSText.cut), "x"), item("Copy", #selector(NSText.copy(_:)), "c"),
@@ -94,6 +101,8 @@ import WidgetKit
                 item("Enter Full Screen", #selector(NSWindow.toggleFullScreen), "f", .control)]),
             windows,
         ]
+        atLogin.target = self
+        bar.items[0].submenu?.delegate = self
         return bar
     }
 }

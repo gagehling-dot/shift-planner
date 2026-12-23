@@ -3,6 +3,10 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Mac app, step 3 (23 Dec 2026): Quick add (⌘K or the sidebar's button, also in the desktop browser) takes a typed line in English or German and adds an event, shift, task,
+  Urlaub, home office or day off, with preview and undo. An icon in the Mac's menu bar with free time left, the next 4 plans and the same typed line. "Open at Login" switch, off at first.
+  Checked with 117 typed lines and example data, light and dark, without connection; the phone's screens are the same as before.
+  Not tried: Open at Login for real, and whether it survives a new build (if not: add the app by hand in System Settings → General → Login Items)
 - Mac widget like the phone's (23 Dec 2026), all sizes: its colours, summary line, round tabs, soft days, events with a solid edge, times beside Next,
   Today and arrows at the bottom. Two shifts in a day lie one above the other and that week is taller, in the widget and in the Overview's month.
 - Mac widget, Month (23 Dec 2026): looks like the month in the app (a box for each day, shift bars, dots, today outlined). Extra large is narrow, so its dots
@@ -64,7 +68,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## Next up
 - Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
-- Mac app, next steps (clickable design in `mockups/mac-app.html`): 3. Quick add (⌘K) and the menu bar. 4. Rhythm (month hour by hour) and Free time. No Day dial for now
+- Mac app, next steps (clickable design in `mockups/mac-app.html`): 4. Rhythm (month hour by hour) and Free time. No Day dial for now
 - Add a shift / home office day from the phone's Day tab
 - Android widget (`android/`), on the Pixel 9a since 22 Dec 2026 (installed over Wi-Fi: Wireless debugging, already paired): use it a few
   days and collect what bothers. After that the other looks (see-through, wallpaper colours) and a + button

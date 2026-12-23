@@ -16,8 +16,9 @@ function hide() {
   current = null;
 }
 
-function undo() {
-  if (!current) return;
+// Also used by the Mac app's menu bar panel. false: nothing to undo any more.
+export function undoLast() {
+  if (!current) return false;
   const { before, after } = current;
   hide();
   const now = copy();
@@ -26,6 +27,7 @@ function undo() {
   const there = new Set(now.tasks.map((t) => t.id));
   for (const t of next.tasks) if (!there.has(t.id)) { delete t.gid; delete t.gUpdated; delete t.gHash; }
   replaceAll(next);
+  return true;
 }
 
 // For deletes made in several steps: call it before, and the returned function (with the label) after.
@@ -35,7 +37,7 @@ export function undoPoint() {
     hide();
     const el = h('div', { class: 'undo-toast', role: 'status' },
       h('span', { class: 'undo-label' }, label),
-      h('button', { class: 'link-btn', onclick: undo }, 'Undo'),
+      h('button', { class: 'link-btn', onclick: undoLast }, 'Undo'),
       h('button', { class: 'icon-btn', title: 'Dismiss', onclick: hide }, '✕'));
     document.body.append(el);
     current = { before, after: copy(), el, timer: setTimeout(hide, SHOW_MS) };
@@ -54,5 +56,5 @@ window.addEventListener('keydown', (e) => {
   if (!current || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== 'z') return;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
   e.preventDefault();
-  undo();
+  undoLast();
 });

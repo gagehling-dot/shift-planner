@@ -46,6 +46,9 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   `js/gtasks.js` – two-way Google Tasks sync. `js/ics.js` – import .ics files (Settings → Sync).
 - `js/reminders.js` – 🔔 button + reminder window; reminders reach the phone as Google Calendar alerts (no server).
 - `js/undo.js` – "Deleted … · Undo" note. Every delete the user makes goes through `removeWithUndo()` (or `undoPoint()`).
+- `js/quickadd.js` – Quick add (⌘K, Mac and desktop only): `readLine()` turns a typed line into an event, shift, task or day off without changing anything,
+  `describeLine()` words the preview, `addLine()` stores it, `openQuickAdd()` is the box. English and German words.
+- `js/macbridge.js` – only inside the Mac app: sends the next plans to the menu bar panel after every change and answers it (`window.plannerApp`).
 - `js/ui.js` – `h()` DOM helper and `formDialog()`. `js/phone.js` – phone breakpoint.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
   **Mac and desktop look different from the phone:** `html.desk` (`isDesk()` in `phone.js`) is set when it is neither the phone nor the sideways phone.
@@ -62,7 +65,9 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.
   `App/PlannerWindow.swift` shows the live site in a web view, so pushed changes arrive without a new build; it adds file dialogs, confirm boxes and
   a strip at the top to drag the window, says `ShiftPlannerMac/2` in its browser name, and
-  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus (⌘1 Overview, ⌘2 Week, ⌘3 Month, ⌘4 Stats, ⌘T Today, ⌘, Settings) and the `shiftplanner://` links (`day/…`, `help`, `signin`).
+  opens outside links in the browser. `App/ShiftPlannerApp.swift` has the menus (⌘1 Overview, ⌘2 Week, ⌘3 Month, ⌘4 Stats, ⌘T Today, ⌘K Quick add, ⌘, Settings), Open at Login, and the `shiftplanner://` links (`day/…`, `help`, `signin`).
+  `App/MenuBar.swift` is the icon at the top right of the screen and its panel. It shows what `js/macbridge.js` sends (not the Mac's calendar) and keeps the last plans for
+  when there is no connection. The page keeps running while its window is closed. What is typed there is read and added by the page, so the rules are only in `js/quickadd.js`.
   Google sign-in happens in the browser and comes back through `shiftplanner://signin` (see `inMacApp` in `js/signin.js`).
   Testing: `mac/build.sh only`, then open the app with `--args -site http://127.0.0.1:5317/` (there the sign-in helper counts as on; `localhost` has it off).
   The widget is view only. It reads the two Shift Planner calendars from the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,

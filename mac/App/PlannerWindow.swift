@@ -4,7 +4,7 @@ import WebKit
 
 /// The planner's window: shows the live planner (so new versions arrive by themselves) and adds what a bare
 /// web view lacks: messages, choosing and saving files, and links that belong in the browser.
-@MainActor final class PlannerWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
+@MainActor final class PlannerWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler {
     /// The planner's address. The sign-in helper only answers to the live one.
     /// For testing: open "Shift Planner.app" --args -site http://localhost:5317/
     static let site: URL = {
@@ -14,16 +14,21 @@ import WebKit
 
     private let window: NSWindow
     private let web: WKWebView
-    private var loaded = false
+    private var loaded = false, ready = false, failed = false // asked for; there; no connection
+    private var waiting: [() -> Void] = []
+    /// The next plans, sent by the planner after every change (js/macbridge.js).
+    var onPlans: ((String) -> Void)?
 
     override init() {
         let config = WKWebViewConfiguration()
         config.applicationNameForUserAgent = "ShiftPlannerMac/2" // the planner recognises the app by this (js/signin.js); /2: its page leaves room at the top (html.mac)
+        config.preferences.inactiveSchedulingPolicy = .none // the menu bar panel asks the page while its window is closed
         web = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 820), configuration: config)
         window = NSWindow(contentRect: web.frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         super.init()
         web.navigationDelegate = self
         web.uiDelegate = self
+        config.userContentController.add(self, name: "planner")
         web.isInspectable = Self.site.scheme == "http"
         web.underPageBackgroundColor = Self.back
         window.title = "Shift Planner"
@@ -51,14 +56,50 @@ import WebKit
     /// Brings the window to the front; `place` is a planner address such as "week" or "day/2026-12-24".
     func show(_ place: String? = nil) {
         if !loaded {
-            loaded = true
-            web.load(URLRequest(url: URL(string: "#" + (place ?? "overview"), relativeTo: Self.site)!.absoluteURL))
+            load(place ?? "overview")
         } else if let place {
             web.evaluateJavaScript("location.hash = '#\(place)'")
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(web)
+    }
+
+    /// Loads the planner without showing its window (at login, and for the menu bar panel).
+    func load(_ place: String = "overview") {
+        if loaded { return }
+        loaded = true
+        web.load(URLRequest(url: URL(string: "#" + place, relativeTo: Self.site)!.absoluteURL))
+    }
+
+    /// Loads it if it isn't there: never opened, or there was no connection.
+    func wake() { if failed { reload() } else { load() } }
+
+    /// Asks the planner something (window.plannerApp in js/macbridge.js). nil: no answer, for example without a connection.
+    func ask(_ what: String, _ text: String = "", _ kind: String? = nil) async -> String? {
+        guard ready else { return nil }
+        let answer = try? await web.callAsyncJavaScript("return window.plannerApp?.[what]?.(text, kind)", arguments: ["what": what, "text": text, "kind": kind ?? NSNull()], contentWorld: .page)
+        return answer as? String ?? (answer as? Bool).map { $0 ? "yes" : "" }
+    }
+
+    /// File → Quick Add…: the box in the planner's window.
+    func quickAdd() {
+        show()
+        whenReady { Task { _ = await self.ask("quickAdd") } }
+    }
+    func whenReady(_ todo: @escaping () -> Void) { if ready { todo() } else { waiting.append(todo) } }
+
+    func webView(_ v: WKWebView, didCommit n: WKNavigation!) { ready = false }
+    func webView(_ v: WKWebView, didFinish n: WKNavigation!) {
+        guard let url = web.url, isPlanner(url) else { return }
+        ready = true
+        failed = false
+        waiting.forEach { $0() }
+        waiting = []
+    }
+    func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
+        guard m.frameInfo.isMainFrame, let url = web.url, isPlanner(url), let text = m.body as? String else { return }
+        onPlans?(text)
     }
 
     func reload() {
@@ -114,6 +155,7 @@ import WebKit
         let e = error as NSError
         // Stopped on purpose: a newer load, or a link that went to the browser.
         if e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" { return }
+        failed = true
         web.loadHTMLString("""
         <meta charset="utf-8"><meta name="color-scheme" content="light dark"><body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:14px;background:light-dark(#fbfaf7,#20262f);color:light-dark(#26302c,#f3f5f8);font:16px system-ui">
         <div>Can’t reach the planner. Are you online?</div>
