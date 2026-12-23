@@ -12,6 +12,7 @@ import { h } from './ui.js';
 import { syncStatus, onSyncStatus, connect, waitingChanges } from './sync.js';
 import { gcalStatus } from './gcal.js'; // Google Calendar copy runs after each sync
 import './gtasks.js'; // and Google Tasks sync
+import './quickadd.js'; // ⌘K and the sidebar's Quick add button
 
 // Tasks tab (phone): the task list as a full page.
 const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page' },

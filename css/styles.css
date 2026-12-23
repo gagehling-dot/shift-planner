@@ -1161,6 +1161,39 @@ html.desk.folded .tabs a:not(.land-only) { justify-content: center; padding: .55
 html.desk.folded .fold-btn { align-self: center; }
 html.desk.folded .sync-btn:not([hidden]) { font-size: .68rem; padding: .3rem .1rem; text-align: center; }
 
+/* quick add: the sidebar's button and the box behind it */
+html.desk .qa-open {
+  display: flex; align-items: center; gap: .6rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+  padding: .4rem .55rem; margin-bottom: .3rem; font-size: .92rem; cursor: pointer; white-space: nowrap;
+}
+html.desk .qa-open:hover { background: var(--hover-sage); }
+html.desk kbd { font: inherit; font-size: .8em; color: var(--muted); }
+html.desk .qa-open kbd { margin-left: auto; }
+html.desk.folded .qa-open { justify-content: center; padding: .5rem 0; }
+html.desk.folded .qa-open :is(span, kbd) { display: none; }
+html.desk .dialog.qa { width: min(580px, calc(100vw - 3rem)); margin-top: 16vh; border-radius: 14px; }
+html.desk .qa form { padding: .9rem 1.1rem 1rem; gap: .7rem; }
+html.desk .qa .qa-input { border: 0; background: none; padding: .2rem 0; font: inherit; font-size: 1.35rem; outline: none; }
+html.desk .qa-input::placeholder { color: var(--faint); opacity: 1; }
+html.desk .qa-out { display: flex; flex-direction: column; gap: .7rem; border-top: 1px solid var(--line-soft); padding-top: .8rem; }
+html.desk .qa-help { margin: 0; color: var(--muted); font-size: .9rem; }
+html.desk .qa-ex { display: flex; flex-wrap: wrap; gap: .4rem; }
+html.desk .qa-ex .chip-btn, html.desk .qa-cat { font-size: .85rem; color: var(--ink); }
+html.desk .qa-item { display: flex; align-items: center; gap: .6rem; border-radius: 10px; padding: .6rem .7rem; background: color-mix(in srgb, var(--c) var(--ev-mix), var(--surface)); }
+html.desk .qa-item::before { content: ''; align-self: stretch; width: 4px; border-radius: 2px; background: var(--ev-bar); }
+html.desk .qa-shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); color: var(--shift-ink); }
+html.desk .qa-shift::before { background: var(--shift-bar); }
+html.desk .qa-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html.desk .qa-text b { overflow-wrap: anywhere; }
+html.desk .qa-text span { font-size: .9rem; }
+html.desk .qa-kind { font-size: .85rem; }
+html.desk .qa-cat { flex: none; display: inline-flex; align-items: center; gap: .4rem; }
+html.desk .qa-cat .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+html.desk .qa-cat.on { border-color: var(--accent); }
+html.desk .qa-foot { display: flex; align-items: center; gap: .6rem; font-size: .88rem; color: var(--muted); }
+html.desk .qa-foot .qa-warn { color: var(--amber-ink); }
+html.desk .qa-foot .btn kbd { color: inherit; margin-left: .4rem; }
+
 /* shared controls */
 html.desk .btn { border-color: transparent; background: var(--line-soft); border-radius: 8px; padding: .34rem .75rem; font-size: .9rem; }
 html.desk .btn:hover { background: var(--sage); }
