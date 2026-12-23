@@ -14,6 +14,10 @@ struct Look {
     var fill: Color { pick(0xf1efea, 0x2d3542, 0.09) }
     var line: Color { pick(0xe4e0d8, 0x465061, 0.15) }
     var today: Color { pick(0xe4ece5, 0x37455c, 0.18) }
+    // The month's boxes: a day, its outline, and the days shown beside it (extra large).
+    var day: Color { pick(0xffffff, 0x282f3a, 0.06) }
+    var edge: Color { pick(0xd3cec3, 0x566277, 0.3) }
+    var shown: Color { pick(0xebe8e0, 0x3a4454, 0.16) }
     var accent: Color { pick(0x3f7a5e, 0x8fc3a8) }
     var now: Color { pick(0xd0584d, 0xff8f80) }
     var tab: Color { pick(0xfdfcfa, 0x566277, 0.25) }

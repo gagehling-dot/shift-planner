@@ -68,7 +68,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   The widget is view only. It reads the two Shift Planner calendars from the Mac's Calendar app. `Widget/PlannerData.swift` reads (same rules as `PlannerData.java`), `Look.swift` has the colours, `Views.swift` the sizes,
   `State.swift` the clicks (tabs, days, month), `mac/build.sh` builds and installs it in
   `~/Applications` (macOS then asks for calendar access again); `mac/build.sh test` draws example pictures in `mac/build/`.
-  Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week).
+  Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week; its day boxes are drawn as one shape).
+  Month follows the small month in `js/overview.js`: change both together.
   Sizes with buttons are widgets of their own: a click redraws all placed sizes of a widget, and one that fails blocks the others.
   Never take a size away from a widget kind in use.
   Never rename or move the app: macOS keeps looking for the widget in the old place until `killall chronod` (or logging out and in).

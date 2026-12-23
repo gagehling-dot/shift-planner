@@ -280,25 +280,42 @@ struct MonthGrid: View {
         .opacity(look.mono ? 0 : 1)
     }
 
+    // Like the month in the app: a box for each day, the date at the top, shifts as a bar at the bottom, a dot for each event.
     // Everything has a fixed place: with stacks, working out 42 days took most of the time after a click.
     private func days(_ m: Date, _ first: Date, _ weeks: Int, _ size: CGSize) -> some View {
-        let w = (size.width - 12) / 7, top: CGFloat = 15, h = (size.height - top - CGFloat(weeks - 1) * 2) / CGFloat(weeks)
+        let gap: CGFloat = 3, w = (size.width - gap * 6) / 7, top: CGFloat = 15, h = (size.height - top - CGFloat(weeks - 1) * gap) / CGFloat(weeks)
+        func place(_ n: Int) -> CGRect { CGRect(x: CGFloat(n % 7) * (w + gap), y: top + CGFloat(n / 7) * (h + gap), width: w, height: h) }
+        // All boxes of a kind are one shape, which is quicker than one for each day.
+        func boxes(_ which: (Date) -> Bool) -> Path {
+            Path { p in
+                for n in 0..<weeks * 7 where which(Day.add(first, n)) {
+                    p.addRoundedRect(in: place(n).insetBy(dx: 0.5, dy: 0.5), cornerSize: CGSize(width: 6, height: 6), style: .continuous)
+                }
+            }
+        }
+        let now = Day.start(e.date), inMonth = { (d: Date) in Day.month(d) == m }
+        let shown = { (d: Date) in moves && d >= e.shown.from && d < Day.add(e.shown.from, 5) }
         return ZStack(alignment: .topLeading) {
+            boxes(inMonth).fill(look.day)
+            boxes { inMonth($0) && e.data.holidays.contains(Day.key($0)) }.fill(look.today)
+            boxes(shown).fill(look.shown)
+            boxes(inMonth).stroke(look.edge, lineWidth: 1)
+            boxes { inMonth($0) && $0 == now }.stroke(look.accent, lineWidth: 2)
             ForEach(0..<7, id: \.self) { n in
-                Text(String(Array("MTWTFSS")[n])).font(sys(10, .semibold)).foregroundStyle(look.muted).frame(width: w, height: 12).offset(x: CGFloat(n) * (w + 2))
+                Text(String(Array("MTWTFSS")[n])).font(sys(10, .semibold)).foregroundStyle(look.muted).frame(width: w, height: 12).offset(x: CGFloat(n) * (w + gap))
             }
             ForEach(0..<weeks * 7, id: \.self) { n in
-                cell(Day.add(first, n), m, w, h).frame(width: w, height: h, alignment: .topLeading).offset(x: CGFloat(n % 7) * (w + 2), y: top + CGFloat(n / 7) * (h + 2))
+                cell(Day.add(first, n), m, w, h).frame(width: w, height: h, alignment: .topLeading).offset(x: place(n).minX, y: place(n).minY)
             }
             // Each button costs time to draw, so there are two a week: Mon–Wed shows Monday to Friday, Thu–Sun shows
             // Wednesday to Sunday. The clicked day is always among the 5.
             ForEach(0..<weeks * 2, id: \.self) { n in
                 let late = n % 2 == 1, from = Day.add(first, n / 2 * 7 + (late ? 2 : 0))
                 Button(intent: ShowIntent(self.size, moves ? "from" : "day", Day.key(from))) {
-                    Color.white.opacity(0.001).frame(width: (w + 2) * (late ? 4 : 3), height: h + 2).contentShape(Rectangle())
+                    Color.white.opacity(0.001).frame(width: (w + gap) * (late ? 4 : 3), height: h + gap).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Show 5 days from " + Day.text(from, "d MMMM"))
-                .offset(x: late ? (w + 2) * 3 : 0, y: top + CGFloat(n / 2) * (h + 2))
+                .offset(x: late ? (w + gap) * 3 : 0, y: top + CGFloat(n / 2) * (h + gap))
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -307,26 +324,34 @@ struct MonthGrid: View {
     private func cell(_ d: Date, _ m: Date, _ w: CGFloat, _ h: CGFloat) -> some View {
         // Only what starts on this day: a night shift belongs to its first day.
         let out = Day.month(d) != m, starts = out ? [] : e.data.on(d).filter { $0.begin >= d }, shifts = starts.filter(\.shift), urlaub = !out && e.data.isUrlaub(d)
-        let marked = moves && d >= e.shown.from && d < Day.add(e.shown.from, 5), home = !out && e.data.isHome(d)
-        let chips = urlaub ? [("U", PlannerData.urlaub)] : shifts.prefix(2).map { (e.data.code($0), $0.color) }
-        let dots = chips.count > 1 ? [] : Array(starts.filter { !$0.shift }.prefix(home ? 2 : 3)), marks = dots.count + (home && chips.count < 2 ? 1 : 0)
-        let low = CGFloat(20 + chips.count * 14), left = (w - CGFloat(marks * 7 - 2)) / 2
-        let face = ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 7).fill(marked ? look.fill : .white.opacity(0.001)).frame(width: w, height: h)
-            DayNumber(day: d, today: d == Day.start(e.date), size: 17, text: 11, look: look).offset(x: (w - 17) / 2, y: 1)
-            ForEach(chips.indices, id: \.self) { n in chip(chips[n].0, chips[n].1).offset(x: (w - 20) / 2, y: 19 + CGFloat(n) * 14) }
-            if marks > dots.count { Image(systemName: "house.fill").font(sys(6)).foregroundStyle(look.muted).frame(width: 6, height: 6).offset(x: left - 1, y: low) }
+        let today = d == Day.start(e.date), home = !out && e.data.isHome(d)
+        let bars = urlaub ? [("🌴", PlannerData.urlaub)] : shifts.prefix(2).map { (e.data.code($0), $0.color) }
+        // Large: dots beside the date, two shifts side by side. Extra large is narrow: dots below the date, two shifts below each other.
+        let wide = w > 34, two = bars.count > 1
+        // Home office: a house in the shift's bar, or in its place without a shift; with no room there, before the dots.
+        let inBar = home && (bars.isEmpty || wide && !two), house = home && !inBar && (wide || !two)
+        let dots = Array(starts.filter { !$0.shift }.prefix(!wide && two ? 0 : house ? 1 : 3))
+        let marks = dots.count + (house ? 1 : 0), left = wide ? w - 4 - CGFloat(marks * 7 - 2) : (w - CGFloat(marks * 7 - 2)) / 2, low: CGFloat = wide ? 7 : 17
+        let barH: CGFloat = two && !wide ? min(13, (h - 19) / 2) : 15, barW = two && wide ? (w - 7) / 2 : w - 5
+        return ZStack(alignment: .topLeading) {
+            Text("\(Day.number(d))").font(sys(11, today ? .bold : .medium)).foregroundStyle(out ? look.muted : today ? look.accent : look.ink).lineLimit(1).fixedSize()
+                .frame(width: wide ? nil : w, height: 13).offset(x: wide ? 5 : 0, y: 3)
+            ForEach(bars.indices, id: \.self) { n in
+                bar(bars[n].0, bars[n].1, barW, barH, home: inBar)
+                    .offset(x: 2.5 + (wide ? CGFloat(n) * (barW + 2) : 0), y: h - 2.5 - barH - (wide ? 0 : CGFloat(bars.count - 1 - n) * (barH + 1)))
+            }
+            if inBar && bars.isEmpty { Image(systemName: "house.fill").font(sys(9)).foregroundStyle(look.muted).frame(width: barW, height: barH).offset(x: 2.5, y: h - 2.5 - barH) }
+            if house { Image(systemName: "house.fill").font(sys(7)).foregroundStyle(look.muted).frame(width: 6, height: 6).offset(x: left - 1, y: low) }
             ForEach(dots.indices, id: \.self) { n in
                 Circle().fill(look.dot(dots[n].color)).frame(width: 5, height: 5).offset(x: left + CGFloat(n + marks - dots.count) * 7, y: low)
             }
         }
-        .opacity(out ? 0.45 : 1)
-        return face.accessibilityElement(children: .ignore).accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + starts.map(\.title)).joined(separator: ", "))
+        .accessibilityElement(children: .ignore).accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + (home ? ["Home office"] : []) + starts.map(\.title)).joined(separator: ", "))
     }
 
-    private func chip(_ s: String, _ c: RGB) -> some View {
-        let b = look.box(c, shift: true)
-        return Text(s).font(sys(s.count > 2 ? 7.5 : 9.5, .semibold)).lineLimit(1).foregroundStyle(b.name).frame(width: 20, height: 13).background(b.back, in: RoundedRectangle(cornerRadius: 4))
+    private func bar(_ s: String, _ c: RGB, _ w: CGFloat, _ h: CGFloat, home: Bool) -> some View {
+        let b = look.box(c, shift: true), text = home ? Text("\(Image(systemName: "house.fill")) ").font(sys(7.5)) : Text("")
+        return Text("\(text)\(Text(s).font(sys(s.count > 2 ? 8 : h < 13 ? 9 : 10.5, .semibold)))").lineLimit(1).foregroundStyle(b.name).frame(width: w, height: h).background(b.back, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
