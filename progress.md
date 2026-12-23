@@ -4,7 +4,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
 
 ## Done (from git history, newest first)
 - Mac widget like the phone's (23 Dec 2026), all sizes: its colours, summary line, round tabs, soft days, events with a solid edge, times beside Next,
-  Today and arrows at the bottom. Two shifts in a day lie one above the other and that week is taller, in the widget and in the Overview's month. Needs `mac/build.sh` to install
+  Today and arrows at the bottom. Two shifts in a day lie one above the other and that week is taller, in the widget and in the Overview's month.
 - Mac widget, Month (23 Dec 2026): looks like the month in the app (a box for each day, shift bars, dots, today outlined). Extra large is narrow, so its dots
   sit below the date and two shifts below each other. Drawing takes about 0.5 ms longer. Installed 23 Dec 2026
 - Week on Mac and desktop (23 Dec 2026): plans at the same time overlap there too, also while dragging (phone unchanged).
