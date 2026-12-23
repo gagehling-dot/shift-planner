@@ -27,6 +27,7 @@ import SwiftUI
                 card(ExtraLarge(e: entry(""), look: look), 704, 344)
                 card(ExtraLarge(e: entry("", 5), look: look), 704, 344)
                 HStack(spacing: 14) { card(Large(e: entry("Next"), look: look), 344, 344); card(Large(e: entry("Month"), look: look), 344, 344) }
+                HStack(spacing: 14) { card(Large(e: entry("5 days"), look: look), 344, 344); card(Large(e: entry("5 days", 5), look: look), 344, 344) }
                 HStack(spacing: 14) { card(MonthGrid(e: entry("", -43), look: look, size: "xl", moves: true).padding(15), 202, 344); card(Large(e: entry("Month", -43), look: look), 344, 344) }
                 HStack(spacing: 14) {
                     card(Medium(e: entry(""), look: look), 344, 164)

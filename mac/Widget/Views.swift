@@ -34,26 +34,28 @@ struct Backstop: View {
 // ---------- Next ----------
 struct RowView: View {
     let row: PlannerData.Row, look: Look
-    var prefix = ""
-    static let height: CGFloat = 33
+    var prefix = "", time = false // time: when it begins in a column of its own, and the place
+    static let height: CGFloat = 35
     var body: some View {
         let b = look.box(row.item.color, shift: row.item.shift)
         Link(destination: planner(Day.key(row.day))) {
-            HStack(spacing: 5) {
-                Capsule().fill(b.bar).frame(width: 3).padding(.vertical, 5)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 4) {
-                        Text(row.item.title).font(sys(12, .semibold)).foregroundStyle(b.name)
-                        Spacer(minLength: 0)
-                        Text(row.count).font(sys(11, .semibold)).foregroundStyle(b.name).fixedSize()
+            HStack(spacing: 7) {
+                if time { Text(row.item.allDay ? "" : Day.text(row.item.begin, "HH:mm")).font(sys(11)).monospacedDigit().foregroundStyle(look.muted).frame(width: 32, alignment: .trailing) }
+                HStack(spacing: 0) {
+                    Rectangle().fill(b.edge).frame(width: row.item.shift ? 0 : 3)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.item.title).font(sys(12.5, .semibold)).foregroundStyle(b.name)
+                        Text(prefix + row.details + (time && !row.item.place.isEmpty ? " · " + row.item.place : "")).font(sys(11)).foregroundStyle(b.detail)
                     }
-                    Text(prefix + row.details).font(sys(11)).monospacedDigit().foregroundStyle(b.detail)
+                    .lineLimit(1).padding(.leading, 8)
+                    Spacer(minLength: 4)
+                    if !row.count.isEmpty {
+                        Text(row.count).font(sys(11, .semibold)).foregroundStyle(look.accent).lineLimit(1).fixedSize()
+                            .padding(.horizontal, 7).frame(height: 18).background(look.tab, in: Capsule()).padding(.trailing, 7)
+                    }
                 }
-                .lineLimit(1)
+                .frame(height: Self.height).background(b.back).clipShape(RoundedRectangle(cornerRadius: 9))
             }
-            .padding(.leading, 5).padding(.trailing, 7)
-            .frame(height: Self.height)
-            .background(b.back, in: RoundedRectangle(cornerRadius: 7))
         }
     }
 }
@@ -64,6 +66,7 @@ func dayTitle(_ d: Date, _ now: Date) -> String {
 
 struct NextList: View {
     let e: Entry, look: Look, room: CGFloat
+    var time = false
     /// As many whole rows as fit, each new day with its title.
     private var rows: [(row: PlannerData.Row, title: String?)] {
         var left = room + 4, last: Date?, out: [(PlannerData.Row, String?)] = []
@@ -71,103 +74,108 @@ struct NextList: View {
             let title = r.day != last
             left -= RowView.height + 4 + (title ? 18 + (last == nil ? 0 : 3) : 0)
             if left < 0 { break }
-            out.append((r, title ? dayTitle(r.day, e.date) : nil))
+            out.append((r, title ? name(r.day) : nil))
             last = r.day
         }
         return out
+    }
+    private func name(_ d: Date) -> String {
+        (Day.between(e.date, d) < 2 ? dayTitle(d, e.date) + " · " : "") + Day.text(d, "EEE d MMM") + (e.data.isHome(d) ? "  🏠" : "")
     }
     var body: some View {
         let rows = rows
         VStack(alignment: .leading, spacing: 4) {
             if rows.isEmpty { Text("Nothing planned").font(sys(12)).foregroundStyle(look.muted) }
             ForEach(rows.indices, id: \.self) { n in
-                if let t = rows[n].title { Text(t).font(sys(11, .semibold)).foregroundStyle(look.muted).frame(height: 14).padding(.top, n == 0 ? 0 : 3) }
-                RowView(row: rows[n].row, look: look)
+                if let t = rows[n].title { Text(t).font(sys(11, .semibold)).foregroundStyle(look.muted).lineLimit(1).frame(height: 14).padding(.top, n == 0 ? 0 : 3) }
+                RowView(row: rows[n].row, look: look, time: time)
             }
             Spacer(minLength: 0)
         }
     }
 }
 
-// ---------- 5 days ----------
-struct NavButton: View {
-    let text: String, name: String, intent: ShowIntent, look: Look
+// ---------- below 5 days and Month: a note, Today (only when you've moved away) and the arrows ----------
+struct Footer<Note: View>: View {
+    let look: Look, today: ShowIntent?, back, on: ShowIntent
+    let names: (String, String)
+    @ViewBuilder let note: () -> Note
+    static var height: CGFloat { 24 }
     var body: some View {
-        Button(intent: intent) {
-            Text(text).font(sys(11, .medium)).foregroundStyle(look.ink).padding(.horizontal, 10).frame(height: 22).background(look.fill, in: Capsule()).contentShape(Rectangle())
+        HStack(spacing: 2) {
+            note()
+            Spacer(minLength: 0)
+            if let today {
+                Button(intent: today) {
+                    Text("Today").font(sys(11, .semibold)).foregroundStyle(look.accent).fixedSize().padding(.horizontal, 10).frame(height: 21).background(look.sage, in: Capsule()).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            arrow("‹", names.0, back)
+            arrow("›", names.1, on)
         }
-        .buttonStyle(.plain).accessibilityLabel(name)
+        .frame(height: Self.height)
+    }
+    private func arrow(_ s: String, _ name: String, _ intent: ShowIntent) -> some View {
+        Button(intent: intent) { Text(s).font(sys(18)).foregroundStyle(look.ink.opacity(0.85)).frame(width: 28, height: Self.height).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel(name)
     }
 }
 
+// ---------- 5 days ----------
 struct FiveDays: View {
     let e: Entry, look: Look, size: String
     private var days: [Date] { (0..<5).map { Day.add(e.shown.from, $0) } }
-    private var title: String {
-        let a = days[0], b = days[4]
-        return Day.text(a, Day.month(a) == Day.month(b) ? "d" : "d MMM") + " – " + Day.text(b, "d MMM")
-    }
     private func move(_ n: Int) -> ShowIntent { ShowIntent(size, "from", Day.key(Day.add(e.shown.from, n))) }
 
     var body: some View {
-        VStack(spacing: 5) {
+        let days = days, now = Day.start(e.date), labels = days.map { e.data.label($0) }
+        VStack(spacing: 4) {
             HStack(spacing: 4) {
-                Text(title).font(sys(13, .semibold)).foregroundStyle(look.ink)
-                Link(destination: planner(Day.key(days[0]))) {
-                    Image(systemName: "arrow.up.right").font(sys(9, .semibold)).foregroundStyle(look.muted).frame(width: 20, height: 20).contentShape(Rectangle())
+                Color.clear.frame(width: 14, height: 1)
+                ForEach(0..<5, id: \.self) { n in
+                    let today = days[n] == now
+                    VStack(spacing: 0) {
+                        Text(Day.text(days[n], "EEE")).font(sys(11, today ? .semibold : .regular)).foregroundStyle(today ? look.accent : look.muted)
+                        Text("\(Day.number(days[n]))").font(sys(15, .semibold)).foregroundStyle(today ? look.accent : look.ink)
+                        // One line for Urlaub, holidays and so on, if any of the 5 days has one.
+                        if labels.contains(where: { !$0.isEmpty }) { Text(labels[n]).font(sys(10)).foregroundStyle(look.muted).lineLimit(1).minimumScaleFactor(0.85).frame(height: 13) }
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .accessibilityLabel("Open these days in the planner")
-                Spacer(minLength: 0)
-                NavButton(text: "‹", name: "Earlier", intent: move(-5), look: look)
-                NavButton(text: "Today", name: "Today", intent: ShowIntent(size, "from", Day.key(e.date)), look: look)
-                NavButton(text: "›", name: "Later", intent: move(5), look: look)
-            }
-            HStack(spacing: 4) {
-                Color.clear.frame(width: 16, height: 1)
-                ForEach(0..<5, id: \.self) { n in let d = days[n]; head(d) }
             }
             GeometryReader { g in
                 HStack(spacing: 4) {
                     ZStack(alignment: .topTrailing) {
                         ForEach([9, 12, 15, 18, 21], id: \.self) { h in
-                            Text("\(h)").font(sys(10)).foregroundStyle(look.muted).frame(width: 16, height: 12, alignment: .trailing)
+                            Text("\(h)").font(sys(10)).foregroundStyle(look.muted).frame(width: 14, height: 12, alignment: .trailing)
                                 .offset(y: DayColumn.y(h * 60, g.size.height) - 6)
                         }
                     }
-                    .frame(width: 16, height: g.size.height, alignment: .topTrailing)
-                    ForEach(0..<5, id: \.self) { n in let d = days[n];
-                        DayColumn(e: e, look: look, day: d, width: (g.size.width - 36) / 5, height: g.size.height)
+                    .frame(width: 14, height: g.size.height, alignment: .topTrailing)
+                    ForEach(0..<5, id: \.self) { n in
+                        DayColumn(e: e, look: look, day: days[n], width: (g.size.width - 34) / 5, height: g.size.height)
                     }
                 }
             }
             HStack(spacing: 4) {
-                Color.clear.frame(width: 16, height: 1)
-                ForEach(0..<5, id: \.self) { n in let d = days[n];
-                    Text(PlannerData.half(e.data.free(d, now: e.date)) + "h").font(sys(11, .semibold)).foregroundStyle(look.accent).frame(maxWidth: .infinity)
-                        .accessibilityLabel(PlannerData.half(e.data.free(d, now: e.date)) + " hours free")
+                Color.clear.frame(width: 14, height: 1)
+                ForEach(0..<5, id: \.self) { n in
+                    let free = PlannerData.half(e.data.free(days[n], now: e.date))
+                    Text(free + "h").font(sys(11, .semibold)).foregroundStyle(look.accent).frame(maxWidth: .infinity).accessibilityLabel(free + " hours free")
                 }
             }
+            Footer(look: look, today: days[0] == now ? nil : ShowIntent(size, "from", Day.key(now)), back: move(-5), on: move(5), names: ("Earlier", "Later")) {
+                Link(destination: planner(Day.key(days[0]))) {
+                    HStack(spacing: 5) {
+                        Text("free hours per day").font(sys(10.5))
+                        Image(systemName: "arrow.up.right").font(sys(9, .semibold))
+                    }
+                    .foregroundStyle(look.muted).frame(height: 24).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Open these days in the planner")
+            }
         }
-    }
-
-    private func head(_ d: Date) -> some View {
-        let today = d == Day.start(e.date)
-        return VStack(spacing: 1) {
-            Text(Day.text(d, "EEE")).font(sys(11)).foregroundStyle(look.muted)
-            DayNumber(day: d, today: today, size: 22, text: 14, look: look)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// The number of a day; today in a filled circle.
-struct DayNumber: View {
-    let day: Date, today: Bool, size: CGFloat, text: CGFloat, look: Look
-    var body: some View {
-        Text("\(Day.number(day))").font(sys(text, today ? .semibold : .regular)).lineLimit(1).fixedSize()
-            .foregroundStyle(!today || look.mono ? look.ink : look.dark ? Color(RGB(0x14201a)) : .white)
-            .frame(width: size, height: size)
-            .background { if today { Circle().fill(look.mono ? .white.opacity(0.3) : look.accent) } }
     }
 }
 
@@ -176,7 +184,7 @@ struct DayColumn: View {
     static let first = 6 * 60, last = 24 * 60
     static func y(_ minute: Int, _ height: CGFloat) -> CGFloat { height * CGFloat(minute - first) / CGFloat(last - first) }
 
-    struct Placed { var item: Item; var start, end: Int; var lane = 0, lanes = 1 }
+    struct Placed { var item: Item; var start, end: Int; var lane = 0, lanes = 1; var top: CGFloat = 0, bottom: CGFloat = 0 }
 
     // Side by side when plans overlap. Shifts and events are placed apart: events lie on top of shifts.
     private func place(_ shifts: Bool) -> [Placed] {
@@ -188,7 +196,7 @@ struct DayColumn: View {
             if a >= (ends.max() ?? 0) { close() }
             let lane = ends.firstIndex { $0 <= a } ?? ends.count
             if lane == ends.count { ends.append(b) } else { ends[lane] = b }
-            out.append(Placed(item: i, start: a, end: b, lane: lane))
+            out.append(Placed(item: i, start: a, end: b, lane: lane, top: Self.y(a, height) + 0.5, bottom: Self.y(b, height) - 0.5))
         }
         close()
         return out
@@ -196,15 +204,13 @@ struct DayColumn: View {
 
     var body: some View {
         let shifts = place(true), events = place(false), isToday = day == Day.start(e.date), now = PlannerData.minute(day, e.date)
-        let label = e.data.label(day)
         ZStack(alignment: .topLeading) {
             Rectangle().fill(isToday ? look.today : look.fill)
             ForEach([12, 18], id: \.self) { h in Rectangle().fill(look.line).frame(height: 1).offset(y: Self.y(h * 60, height)) }
-            if !label.isEmpty, !(shifts + events).contains(where: { $0.start < Self.first + 75 }) {
-                Text(label).font(sys(10)).foregroundStyle(look.muted).lineLimit(1).frame(width: width - 4).offset(x: 2, y: 4)
+            ForEach(shifts.indices, id: \.self) { n in box(shifts[n], 1, free(shifts[n], events)) }
+            ForEach(events.indices, id: \.self) { n in
+                box(events[n], shifts.contains { $0.top < events[n].bottom && $0.bottom > events[n].top } ? 4 : 1, (events[n].top, events[n].bottom))
             }
-            ForEach(shifts.indices, id: \.self) { n in box(shifts[n], 2, below: events.filter { $0.start > shifts[n].start }.map(\.start).min()) }
-            ForEach(events.indices, id: \.self) { n in box(events[n], shifts.contains { $0.start < events[n].end && $0.end > events[n].start } ? 7 : 2) }
             if isToday, now >= Self.first {
                 Rectangle().fill(look.now).frame(height: 1.5).overlay(alignment: .leading) { Circle().fill(look.now).frame(width: 6, height: 6) }
                     .offset(y: Self.y(now, height) - 0.75)
@@ -214,33 +220,43 @@ struct DayColumn: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
-    private func box(_ p: Placed, _ inset: CGFloat, below: Int? = nil) -> some View {
-        let b = look.box(p.item.color, shift: p.item.shift), w = (width - 2 - inset) / CGFloat(p.lanes)
-        let top = Self.y(p.start, height), tall = max(Self.y(p.end, height) - top - 1, 4)
-        let early = p.item.begin < day, late = p.item.end > Day.add(day, 1)
-        // A shift's text stays above an event lying on it.
-        let room = below.map { min(tall, Self.y($0, height) - top) } ?? tall
-        let shape = UnevenRoundedRectangle(topLeadingRadius: early ? 0 : 6, bottomLeadingRadius: late ? 0 : 6, bottomTrailingRadius: late ? 0 : 6, topTrailingRadius: early ? 0 : 6)
-        return Group {
-            HStack(alignment: .top, spacing: 3) {
-                Capsule().fill(b.bar).frame(width: 2.5).padding(.vertical, 3)
-                VStack(alignment: .leading, spacing: 0) {
-                    if room >= 11 { Text(short(p.item)).font(sys(11, .semibold)).lineLimit(room >= 46 && short(p.item).contains(" ") ? 2 : 1).minimumScaleFactor(0.75).foregroundStyle(b.name) }
-                    if room >= 32 { Text(when(p.item, early, late)).font(sys(10)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(b.detail) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: room < 32 ? min(room, tall) : nil, alignment: .leading).padding(.top, room < 32 ? 0 : 3)
-            }
-            .padding(.leading, 3).padding(.trailing, 1)
-            .frame(width: max(w - (p.lanes > 1 ? 1 : 0), 4), height: tall, alignment: .topLeading)
-            .background { ZStack { if inset > 2 && !look.mono { shape.fill(look.card).padding(-1) }; shape.fill(b.back) } }
-            .clipShape(shape.inset(by: -1))
+    /// The first part of a shift that no event covers: its name goes there.
+    private func free(_ p: Placed, _ events: [Placed]) -> (CGFloat, CGFloat) {
+        var from = p.top
+        for e in events where e.bottom > from && e.top < p.bottom {
+            if e.top - from >= 13 { return (from, e.top) }
+            from = e.bottom + 1
         }
-        .offset(x: inset + CGFloat(p.lane) * w, y: top)
+        return (from, max(from, p.bottom))
+    }
+
+    private func box(_ p: Placed, _ inset: CGFloat, _ text: (CGFloat, CGFloat)) -> some View {
+        let b = look.box(p.item.color, shift: p.item.shift), lane = (width - 1 - inset) / CGFloat(p.lanes), w = max(lane - (p.lane < p.lanes - 1 ? 1 : 0), 4), tall = max(p.bottom - p.top, 4)
+        let early = p.item.begin < day, late = p.item.end > Day.add(day, 1), room = text.1 - text.0
+        let shape = UnevenRoundedRectangle(topLeadingRadius: early ? 0 : 5, bottomLeadingRadius: late ? 0 : 5, bottomTrailingRadius: late ? 0 : 5, topTrailingRadius: early ? 0 : 5)
+        let name = short(p.item), edge: CGFloat = p.item.shift ? 0 : 2.5, wide = w - edge - 5
+        // A long name goes on two lines if there's room; the time only if there's still a line left.
+        let two = name.contains(" ") && CGFloat(name.count) * 6.3 > wide && room >= 27
+        return ZStack(alignment: .topLeading) {
+            if inset > 1 && !look.mono { shape.fill(look.card).padding(-1) } // a thin rim keeps it apart from the shift underneath
+            shape.fill(b.back)
+            if edge > 0 { Rectangle().fill(b.edge).frame(width: edge).frame(width: w, alignment: .leading).clipShape(shape) }
+            if room >= 11 {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(sys(11, .semibold)).lineLimit(two ? 2 : 1).minimumScaleFactor(0.75).foregroundStyle(b.name)
+                    if room >= (two ? 40 : 27) { Text(when(p.item, early, late)).font(sys(10)).lineLimit(1).minimumScaleFactor(0.8).foregroundStyle(b.detail) }
+                }
+                .frame(width: wide, height: room < 17 ? room : nil, alignment: .leading)
+                .offset(x: edge + 3.5, y: text.0 - p.top + (room < 17 ? 0 : 1.5))
+            }
+        }
+        .frame(width: w, height: tall, alignment: .topLeading)
+        .offset(x: inset + CGFloat(p.lane) * lane, y: p.top)
     }
 
     // "Nachtdienst" → "Nacht": the columns are narrow.
     private func short(_ i: Item) -> String { i.shift && i.title.count > 8 && i.title.hasSuffix("dienst") ? String(i.title.dropLast(6)) : i.title }
-    private func clock(_ t: Date) -> String { Day.text(t, Day.cal.component(.minute, from: t) == 0 ? "H" : "H:mm") }
+    private func clock(_ t: Date) -> String { Day.text(t, Day.cal.component(.minute, from: t) == 0 ? "HH" : "H:mm") }
     private func when(_ i: Item, _ early: Bool, _ late: Bool) -> String {
         early ? "to \(clock(i.end))" : late ? "from \(clock(i.begin))" : "\(clock(i.begin))–\(clock(i.end))"
     }
@@ -252,22 +268,21 @@ struct MonthGrid: View {
     let moves: Bool // the 5 days are next to it (extra large): show which days they are
 
     var body: some View {
-        let m = e.shown.month, first = Day.monday(m), weeks = Day.between(first, Day.add(Day.addMonths(m, 1), -1)) / 7 + 1
+        let m = e.shown.month, now = Day.month(e.date)
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 4) {
-                Text(Day.text(m, Day.cal.component(.year, from: m) == Day.cal.component(.year, from: e.date) ? "MMMM" : "MMM yyyy")).font(sys(13, .semibold)).foregroundStyle(look.ink)
-                Spacer(minLength: 0)
-                NavButton(text: "‹", name: "Month before", intent: ShowIntent(size, "month", Day.key(Day.addMonths(m, -1))), look: look)
-                NavButton(text: "›", name: "Next month", intent: ShowIntent(size, "month", Day.key(Day.addMonths(m, 1))), look: look)
+            Text(Day.text(m, Day.cal.component(.year, from: m) == Day.cal.component(.year, from: e.date) ? "MMMM" : "MMMM yyyy")).font(sys(14, .semibold)).foregroundStyle(look.ink).frame(height: 16)
+            GeometryReader { g in days(m, g.size) }
+            if moves { legend(172) }
+            Footer(look: look, today: m == now ? nil : ShowIntent(size, "month", Day.key(now)), back: go(-1), on: go(1), names: ("Month before", "Next month")) {
+                if !moves { legend(m == now ? 250 : 190) }
             }
-            GeometryReader { g in days(m, first, weeks, g.size) }
-            if !e.data.kinds.isEmpty { legend }
         }
     }
+    private func go(_ n: Int) -> ShowIntent { ShowIntent(size, "month", Day.key(Day.addMonths(e.shown.month, n))) }
 
-    private var legend: some View {
+    private func legend(_ width: Double) -> some View {
         // Only as many categories as fit on one line (about 5 points a letter).
-        var room = moves ? 172.0 : 314.0
+        var room = width
         let shown = e.data.kinds.prefix { room -= Double($0.name.count) * 5.4 + 16; return room > -8 }
         return HStack(spacing: 8) {
             ForEach(Array(shown.enumerated()), id: \.offset) { _, k in
@@ -280,82 +295,108 @@ struct MonthGrid: View {
         .opacity(look.mono ? 0 : 1)
     }
 
-    // Like the month in the app: a box for each day, the date at the top, shifts as a bar at the bottom, a dot for each event.
+    /// What a day shows. Only what starts on it: a night shift belongs to its first day.
+    private struct Cell { var day: Date; var out = false, home = false, urlaub = false; var shifts: [Item] = [], events: [Item] = [] }
+    private func read(_ d: Date, _ m: Date) -> Cell {
+        if Day.month(d) != m { return Cell(day: d, out: true) }
+        let starts = e.data.on(d).filter { $0.begin >= d }
+        return Cell(day: d, home: e.data.isHome(d), urlaub: e.data.isUrlaub(d), shifts: starts.filter(\.shift), events: starts.filter { !$0.shift })
+    }
+
+    /// How tall each week is: one in which a day has two shifts is taller, so they fit one above the other.
+    private func heights(_ two: [Bool], _ room: CGFloat) -> [CGFloat] {
+        let n = CGFloat(two.count), twos = CGFloat(two.filter { $0 }.count), least: CGFloat = 28.5
+        if twos == 0 || twos == n { return two.map { _ in room / n } }
+        let high = max(room / n, min(48, (room - (n - twos) * least) / twos)), low = (room - twos * high) / (n - twos)
+        return two.map { $0 ? high : low }
+    }
+
+    // Like the phone's Month: a box for each day, the date and dots at the top, shifts as bars at the bottom.
     // Everything has a fixed place: with stacks, working out 42 days took most of the time after a click.
-    private func days(_ m: Date, _ first: Date, _ weeks: Int, _ size: CGSize) -> some View {
-        let gap: CGFloat = 3, w = (size.width - gap * 6) / 7, top: CGFloat = 15, h = (size.height - top - CGFloat(weeks - 1) * gap) / CGFloat(weeks)
-        func place(_ n: Int) -> CGRect { CGRect(x: CGFloat(n % 7) * (w + gap), y: top + CGFloat(n / 7) * (h + gap), width: w, height: h) }
+    private func days(_ m: Date, _ size: CGSize) -> some View {
+        let first = Day.monday(m), weeks = Day.between(first, Day.add(Day.addMonths(m, 1), -1)) / 7 + 1
+        let cells = (0..<weeks * 7).map { read(Day.add(first, $0), m) }
+        let gap: CGFloat = 3, w = (size.width - gap * 6) / 7, top: CGFloat = 15
+        let tall = heights((0..<weeks).map { k in cells[k * 7..<k * 7 + 7].contains { $0.shifts.count > 1 && !$0.urlaub } }, size.height - top - CGFloat(weeks - 1) * gap)
+        let tops = tall.indices.map { k in top + tall[..<k].reduce(0, +) + CGFloat(k) * gap }
+        func place(_ n: Int) -> CGRect { CGRect(x: CGFloat(n % 7) * (w + gap), y: tops[n / 7], width: w, height: tall[n / 7]) }
         // All boxes of a kind are one shape, which is quicker than one for each day.
-        func boxes(_ which: (Date) -> Bool) -> Path {
+        func boxes(_ inset: CGFloat = 0, _ which: (Cell) -> Bool) -> Path {
             Path { p in
-                for n in 0..<weeks * 7 where which(Day.add(first, n)) {
-                    p.addRoundedRect(in: place(n).insetBy(dx: 0.5, dy: 0.5), cornerSize: CGSize(width: 6, height: 6), style: .continuous)
+                for n in cells.indices where !cells[n].out && which(cells[n]) {
+                    p.addRoundedRect(in: place(n).insetBy(dx: inset, dy: inset), cornerSize: CGSize(width: 6.5, height: 6.5), style: .continuous)
                 }
             }
         }
-        let now = Day.start(e.date), inMonth = { (d: Date) in Day.month(d) == m }
-        let shown = { (d: Date) in moves && d >= e.shown.from && d < Day.add(e.shown.from, 5) }
+        let now = Day.start(e.date), last = Day.add(e.shown.from, 5)
         return ZStack(alignment: .topLeading) {
-            boxes(inMonth).fill(look.day)
-            boxes { inMonth($0) && e.data.holidays.contains(Day.key($0)) }.fill(look.today)
-            boxes(shown).fill(look.shown)
-            boxes(inMonth).stroke(look.edge, lineWidth: 1)
-            boxes { inMonth($0) && $0 == now }.stroke(look.accent, lineWidth: 2)
+            boxes { _ in true }.fill(look.fill)
+            boxes { e.data.holidays.contains(Day.key($0.day)) }.fill(look.holiday)
+            if moves { boxes { $0.day >= e.shown.from && $0.day < last }.fill(look.shown) }
+            boxes(0.5) { _ in true }.stroke(look.edge, lineWidth: 1)
+            boxes(0.5) { $0.day == now }.stroke(look.ring, lineWidth: 2)
             ForEach(0..<7, id: \.self) { n in
-                Text(String(Array("MTWTFSS")[n])).font(sys(10, .semibold)).foregroundStyle(look.muted).frame(width: w, height: 12).offset(x: CGFloat(n) * (w + gap))
+                Text(String(Array("MTWTFSS")[n])).font(sys(10)).foregroundStyle(look.muted).frame(width: w, height: 12).offset(x: CGFloat(n) * (w + gap))
             }
-            ForEach(0..<weeks * 7, id: \.self) { n in
-                cell(Day.add(first, n), m, w, h).frame(width: w, height: h, alignment: .topLeading).offset(x: place(n).minX, y: place(n).minY)
+            ForEach(cells.indices, id: \.self) { n in
+                let r = place(n)
+                cell(cells[n], cells[n].day == now, w, r.height).frame(width: w, height: r.height, alignment: .topLeading).offset(x: r.minX, y: r.minY)
             }
             // Each button costs time to draw, so there are two a week: Mon–Wed shows Monday to Friday, Thu–Sun shows
             // Wednesday to Sunday. The clicked day is always among the 5.
             ForEach(0..<weeks * 2, id: \.self) { n in
                 let late = n % 2 == 1, from = Day.add(first, n / 2 * 7 + (late ? 2 : 0))
                 Button(intent: ShowIntent(self.size, moves ? "from" : "day", Day.key(from))) {
-                    Color.white.opacity(0.001).frame(width: (w + gap) * (late ? 4 : 3), height: h + gap).contentShape(Rectangle())
+                    Color.white.opacity(0.001).frame(width: (w + gap) * (late ? 4 : 3), height: tall[n / 2] + gap).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("Show 5 days from " + Day.text(from, "d MMMM"))
-                .offset(x: late ? (w + gap) * 3 : 0, y: top + CGFloat(n / 2) * (h + gap))
+                .offset(x: late ? (w + gap) * 3 : 0, y: tops[n / 2])
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    private func cell(_ d: Date, _ m: Date, _ w: CGFloat, _ h: CGFloat) -> some View {
-        // Only what starts on this day: a night shift belongs to its first day.
-        let out = Day.month(d) != m, starts = out ? [] : e.data.on(d).filter { $0.begin >= d }, shifts = starts.filter(\.shift), urlaub = !out && e.data.isUrlaub(d)
-        let today = d == Day.start(e.date), home = !out && e.data.isHome(d)
-        let bars = urlaub ? [("🌴", PlannerData.urlaub)] : shifts.prefix(2).map { (e.data.code($0), $0.color) }
-        // Large: dots beside the date, two shifts side by side. Extra large is narrow: dots below the date, two shifts below each other.
-        let wide = w > 34, two = bars.count > 1
-        // Home office: a house in the shift's bar, or in its place without a shift; with no room there, before the dots.
-        let inBar = home && (bars.isEmpty || wide && !two), house = home && !inBar && (wide || !two)
-        let dots = Array(starts.filter { !$0.shift }.prefix(!wide && two ? 0 : house ? 1 : 3))
-        let marks = dots.count + (house ? 1 : 0), left = wide ? w - 4 - CGFloat(marks * 7 - 2) : (w - CGFloat(marks * 7 - 2)) / 2, low: CGFloat = wide ? 7 : 17
-        let barH: CGFloat = two && !wide ? min(13, (h - 19) / 2) : 15, barW = two && wide ? (w - 7) / 2 : w - 5
+    private func cell(_ c: Cell, _ today: Bool, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let bars = c.urlaub ? [("🌴", PlannerData.urlaub)] : c.shifts.prefix(2).map { (e.data.code($0), $0.color) }
+        // Large: dots and house beside the date. Extra large is narrow: they go below it, if there's room above the shifts.
+        let wide = w > 34, date = Day.number(c.day), two = bars.count > 1
+        let barH: CGFloat = two ? min(14, (h - (wide ? 16 : 15) - 3) / 2) : min(14, h - 17), used = CGFloat(bars.count) * (barH + 1) + 1
+        let fits = wide || h - used >= 23, dots = Array(c.events.prefix(fits ? (c.home ? 1 : 3) : 0)), house = c.home && fits
+        let marks = CGFloat(dots.count) * 6.5 + (house ? 10 : 0), left = wide ? w - 3 - CGFloat(dots.count) * 6.5 : (w - marks) / 2 + (house ? 10 : 0), low: CGFloat = wide ? 6 : 16.5
         return ZStack(alignment: .topLeading) {
-            Text("\(Day.number(d))").font(sys(11, today ? .bold : .medium)).foregroundStyle(out ? look.muted : today ? look.accent : look.ink).lineLimit(1).fixedSize()
-                .frame(width: wide ? nil : w, height: 13).offset(x: wide ? 5 : 0, y: 3)
+            Text("\(date)").font(sys(11, today ? .bold : .regular)).foregroundStyle(c.out ? look.pale : today ? look.accent : look.ink).lineLimit(1).fixedSize()
+                .frame(width: wide ? nil : w, height: 13).offset(x: wide ? 4.5 : 0, y: 2)
             ForEach(bars.indices, id: \.self) { n in
-                bar(bars[n].0, bars[n].1, barW, barH, home: inBar)
-                    .offset(x: 2.5 + (wide ? CGFloat(n) * (barW + 2) : 0), y: h - 2.5 - barH - (wide ? 0 : CGFloat(bars.count - 1 - n) * (barH + 1)))
+                bar(bars[n].0, bars[n].1, w - 4, barH).offset(x: 2, y: h - 2 - barH - CGFloat(bars.count - 1 - n) * (barH + 1))
             }
-            if inBar && bars.isEmpty { Image(systemName: "house.fill").font(sys(9)).foregroundStyle(look.muted).frame(width: barW, height: barH).offset(x: 2.5, y: h - 2.5 - barH) }
-            if house { Image(systemName: "house.fill").font(sys(7)).foregroundStyle(look.muted).frame(width: 6, height: 6).offset(x: left - 1, y: low) }
+            if house { Text("🏠").font(sys(wide ? 8.5 : 7.5)).fixedSize().frame(height: 11).offset(x: wide ? (date > 9 ? 18.5 : 12) : (w - marks) / 2 - 1, y: wide ? 3 : low - 3) }
             ForEach(dots.indices, id: \.self) { n in
-                Circle().fill(look.dot(dots[n].color)).frame(width: 5, height: 5).offset(x: left + CGFloat(n + marks - dots.count) * 7, y: low)
+                Circle().fill(look.dot(dots[n].color)).frame(width: 5, height: 5).offset(x: left + CGFloat(n) * 6.5, y: low)
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(([Day.text(d, "d MMMM")] + (urlaub ? ["Urlaub"] : []) + (home ? ["Home office"] : []) + starts.map(\.title)).joined(separator: ", "))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(([Day.text(c.day, "d MMMM")] + (c.urlaub ? ["Urlaub"] : []) + (c.home ? ["Home office"] : []) + (c.shifts + c.events).map(\.title)).joined(separator: ", "))
     }
 
-    private func bar(_ s: String, _ c: RGB, _ w: CGFloat, _ h: CGFloat, home: Bool) -> some View {
-        let b = look.box(c, shift: true), text = home ? Text("\(Image(systemName: "house.fill")) ").font(sys(7.5)) : Text("")
-        return Text("\(text)\(Text(s).font(sys(s.count > 2 ? 8 : h < 13 ? 9 : 10.5, .semibold)))").lineLimit(1).foregroundStyle(b.name).frame(width: w, height: h).background(b.back, in: RoundedRectangle(cornerRadius: 4))
+    private func bar(_ s: String, _ c: RGB, _ w: CGFloat, _ h: CGFloat) -> some View {
+        let b = look.box(c, shift: true)
+        return Text(s).font(sys(min(10.5, h * 0.78) * (s.count > 2 ? 0.8 : 1), .semibold)).lineLimit(1).fixedSize().foregroundStyle(b.name).frame(width: w, height: h).background(b.back, in: RoundedRectangle(cornerRadius: 4.5))
     }
 }
 
 // ---------- the sizes ----------
+/// "Tue 22 · 6½h free left · next: Nachtdienst in 30h", as at the top of the phone's widget.
+struct Summary: View {
+    let e: Entry, look: Look
+    var body: some View {
+        let left = e.data.free(Day.start(e.date), now: e.date), next = e.data.nextShift(e.date)
+        let free = left < 15 ? "no free time left" : PlannerData.half(left) + "h free left"
+        let day = Text(Day.text(e.date, "EEE d")).fontWeight(.semibold), shift = Text(next.map { $0.title + " in " + PlannerData.wait(e.date, $0.begin) } ?? "").fontWeight(.semibold)
+        Text("\(day) · \(free)\(next == nil ? "" : " · next: ")\(shift)").font(sys(11.5)).foregroundStyle(look.ink).lineLimit(1).minimumScaleFactor(0.85)
+            .frame(maxWidth: .infinity, alignment: .leading).frame(height: 15)
+    }
+}
+
 struct ExtraLarge: View {
     let e: Entry, look: Look
     var body: some View {
@@ -374,12 +415,12 @@ struct ExtraLarge: View {
                         .frame(height: 50)
                         NextList(e: e, look: look, room: g.size.height - 59)
                     }
-                    .frame(width: g.size.width * 0.245)
+                    .frame(width: g.size.width * 0.255)
                     FiveDays(e: e, look: look, size: "xl")
                     MonthGrid(e: e, look: look, size: "xl", moves: true).frame(width: g.size.width * 0.255)
                 }
             }
-            .padding(15).background { Backstop(size: "xl") }
+            .padding(.top, 14).padding(.horizontal, 15).padding(.bottom, 9).background { Backstop(size: "xl") }
         }
     }
 }
@@ -388,26 +429,27 @@ struct Large: View {
     let e: Entry, look: Look
     var body: some View {
         if let p = e.data.problem { Message(text: p, look: look).padding(16) } else {
-            VStack(spacing: 9) {
+            VStack(spacing: 7) {
+                Summary(e: e, look: look)
                 HStack(spacing: 0) {
                     ForEach(["Next", "5 days", "Month"], id: \.self) { t in
                         let on = t == e.shown.tab
                         Button(intent: ShowIntent("large", "tab", t)) {
-                            Text(t).font(sys(12, on ? .semibold : .medium)).foregroundStyle(look.ink).frame(maxWidth: .infinity).frame(height: 22)
-                                .background { if on { RoundedRectangle(cornerRadius: 7).fill(look.tab) } }.contentShape(Rectangle())
+                            Text(t).font(sys(12, on ? .semibold : .regular)).foregroundStyle(on ? look.ink : look.muted).frame(maxWidth: .infinity).frame(height: 21)
+                                .background { if on { Capsule().fill(look.tab) } }.contentShape(Rectangle())
                         }
                         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                .padding(2).background(look.fill, in: RoundedRectangle(cornerRadius: 9))
+                .padding(2.5).background(look.track, in: Capsule())
                 switch e.shown.tab {
-                case "Next": GeometryReader { g in NextList(e: e, look: look, room: g.size.height) }
+                case "Next": GeometryReader { g in NextList(e: e, look: look, room: g.size.height, time: true) }.padding(.bottom, 5)
                 case "Month": MonthGrid(e: e, look: look, size: "large", moves: false)
                 default: FiveDays(e: e, look: look, size: "large")
                 }
             }
             .transition(.identity)
-            .padding(15).background { Backstop(size: "large") }
+            .padding(.top, 13).padding(.horizontal, 14).padding(.bottom, 9).background { Backstop(size: "large") }
         }
     }
 }
@@ -465,8 +507,7 @@ struct SmallShift: View {
                     let w = wait(s.begin), b = look.box(s.color, shift: true)
                     Huge(title: "Next shift", value: w.0, unit: w.1, look: look)
                     Spacer(minLength: 0)
-                    HStack(spacing: 5) {
-                        Capsule().fill(b.bar).frame(width: 3).padding(.vertical, 5)
+                    HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(s.title).font(sys(12, .semibold)).foregroundStyle(b.name)
                             Text("\(dayTitle(Day.start(s.begin), e.date)) \(Day.text(s.begin, "HH:mm"))").font(sys(11)).foregroundStyle(b.detail)
@@ -474,7 +515,7 @@ struct SmallShift: View {
                         }
                         .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 5).frame(height: 50).background(b.back, in: RoundedRectangle(cornerRadius: 8))
+                    .padding(.horizontal, 9).frame(height: 50).background(b.back, in: RoundedRectangle(cornerRadius: 9))
                 } else {
                     Huge(title: "Next shift", value: "None", unit: "", look: look)
                     Spacer(minLength: 0)

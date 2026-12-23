@@ -50,7 +50,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - `css/styles.css` – all styles ("Nordic calm": sand, sage, soft tints).
   **Mac and desktop look different from the phone:** `html.desk` (`isDesk()` in `phone.js`) is set when it is neither the phone nor the sideways phone.
   Desktop styles sit under `html.desk`, dark mode under `html.desk` + `prefers-color-scheme: dark`; the phone is always light.
-  Colours are variables in `:root` (the phone's values), `html.desk` overrides them: use those, no new fixed colours. Values follow `mac/Widget/Look.swift`.
+  Colours are variables in `:root` (the phone's values), `html.desk` overrides them: use those, no new fixed colours. The Mac widget has the phone widget's colours instead (`mac/Widget/Look.swift`).
   Variables made from an item's own `--c` go on `html.desk [style*="--c"]`. `html.mac` = inside the Mac app (26px left free at the top), `html.folded` = narrow sidebar.
 - `android/` – the phone's home-screen widget, a small separate Android app (plain Java, no Gradle, no libraries, no internet
   permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` and `MonthGrid.java` draw
@@ -69,7 +69,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   `State.swift` the clicks (tabs, days, month), `mac/build.sh` builds and installs it in
   `~/Applications` (macOS then asks for calendar access again); `mac/build.sh test` draws example pictures in `mac/build/`.
   Speed after a click: only one picture is drawn and the calendar isn't read again; every `Button` costs about 5 ms, so keep them few (Month has two a week; its day boxes are drawn as one shape).
-  Month follows the small month in `js/overview.js`: change both together.
+  The widget is modelled on the phone's: colours from `Pen.java`, layout from `DayGrid.java`, `MonthGrid.java`, `NextList.java`. The small month in `js/overview.js` follows it too: change them together.
   Sizes with buttons are widgets of their own: a click redraws all placed sizes of a widget, and one that fails blocks the others.
   Never take a size away from a widget kind in use.
   Never rename or move the app: macOS keeps looking for the widget in the old place until `killall chronod` (or logging out and in).

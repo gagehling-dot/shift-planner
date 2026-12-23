@@ -229,6 +229,7 @@ struct PlannerData {
     /// What's coming up in the next 30 days. Normal days are left out.
     func next(_ now: Date) -> [Row] {
         let today = Day.start(now)
+        let shift = nextShift(now)
         var out: [Row] = []
         for i in items {
             if i.allDay {
@@ -247,16 +248,18 @@ struct PlannerData {
                 let running = i.begin <= now, until = Day.text(i.end, "HH:mm")
                 out.append(Row(day: running ? today : Day.start(i.begin), item: i,
                     details: running ? "until \(until)" : "\(Day.text(i.begin, "HH:mm"))–\(until)",
-                    count: running ? "now" : Self.wait(now, i.begin).map { "in \($0)" } ?? ""))
+                    // Only a shift counts down: the one that's on, or the next.
+                    count: !i.shift ? "" : running ? Self.span(now, i.end) + " left" : i.begin == shift?.begin ? "in " + Self.wait(now, i.begin) : ""))
             }
         }
         return out.filter { $0.day < Day.add(today, 30) }.sorted { $0.day != $1.day ? $0.day < $1.day : $0.item.allDay && !$1.item.allDay }
     }
-    /// "45m", "30h", or nil if it's more than two days away.
-    static func wait(_ now: Date, _ then: Date) -> String? {
-        let m = Int((then.timeIntervalSince(now) / 60).rounded())
-        return m < 60 ? "\(m)m" : m < 48 * 60 ? "\(Int((Double(m) / 60).rounded()))h" : nil
+    static func span(_ a: Date, _ b: Date) -> String {
+        let m = max(1, Int((b.timeIntervalSince(a) / 60).rounded()))
+        return m < 60 ? "\(m) min" : "\(Int((Double(m) / 60).rounded()))h"
     }
+    /// "45 min", "30h" or "3 days".
+    static func wait(_ now: Date, _ then: Date) -> String { then.timeIntervalSince(now) < 48 * 3600 ? span(now, then) : "\(Day.between(now, then)) days" }
 
     // ---------- example data for the widget gallery and for test pictures ----------
     static func sample(_ now: Date) -> PlannerData {

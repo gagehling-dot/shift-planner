@@ -1275,24 +1275,29 @@ html.desk .ov-page .ov-head .btn:hover { background: var(--sage); }
 .ov-side { display: flex; flex-direction: column; gap: 20px; min-width: 0; min-height: 0; }
 .ov-page .ov-month { flex: none; }
 .ov-mgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; font-size: .84rem; }
-.ov-page .ov-mday { position: relative; height: 45px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.ov-page .ov-mday.holiday { background: var(--sage); }
+/* As in the phone's widget: soft boxes, two shifts one above the other (that week is taller). */
+.ov-page .ov-mday { position: relative; min-height: 42px; border-radius: 8px; background: var(--line-soft); box-shadow: inset 0 0 0 1px var(--line); }
+.ov-page .ov-mday.two { min-height: 58px; }
+.ov-page .ov-mday.holiday { background: var(--line); }
 .ov-page .ov-mday.today { outline: 2px solid var(--accent); outline-offset: -1px; }
 .ov-page .ov-mday.other { background: none; box-shadow: none; color: var(--muted); }
 .ov-mday.other :is(.ov-codes, .ov-dots) { display: none; }
 .ov-mday:hover { filter: brightness(.96); }
 .ov-mday b { position: absolute; left: 5px; top: 3px; font-weight: 500; font-size: .8rem; line-height: 1.25; }
+.ov-mday small { position: absolute; right: 3px; top: 3px; font-size: .6rem; line-height: 1.2; }
 .ov-mday.today b { color: var(--accent); font-weight: 700; }
-.ov-codes { position: absolute; left: 3px; right: 3px; bottom: 3px; display: flex; gap: 2px; }
-.ov-codes i { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-align: center; font-style: normal; font-weight: 600; font-size: .74rem; line-height: 17px; height: 17px; border-radius: 5px; }
+.ov-codes { position: absolute; left: 3px; right: 3px; bottom: 3px; display: flex; flex-direction: column; gap: 1px; }
+.ov-codes i { overflow: hidden; white-space: nowrap; text-align: center; font-style: normal; font-weight: 600; font-size: .74rem; line-height: 17px; height: 17px; border-radius: 5px; }
 .ov-codes i.is-shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); color: var(--shift-ink); }
 .ov-codes i.vac { background: var(--teal-soft); }
 .ov-codes i.off { background: var(--line-soft); color: var(--muted); font-weight: 500; }
-.ov-dots { position: absolute; right: 5px; top: 8px; display: flex; gap: 2px; }
+.ov-dots { position: absolute; right: 4px; top: 8px; display: flex; gap: 1.5px; }
+.ov-mday small ~ .ov-dots { top: 16px; } /* below the house */
 .ov-dots u { width: 5px; height: 5px; border-radius: 50%; background: var(--ev-bar); }
 .ov-page .ov-next { flex: 1; min-height: 160px; }
 @media (max-width: 1240px) {
   html.desk .ov-page { grid-template-columns: minmax(0, 1fr) 262px; gap: 20px; padding: 14px 16px; }
+  .ov-dots { flex-direction: column; top: 6px; } /* narrow days: no room beside the date */
 }
 @media (max-width: 1080px) {
   html.desk .ov-page { grid-template-columns: minmax(0, 1fr) 236px; gap: 16px; padding: 14px; }

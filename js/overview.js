@@ -171,14 +171,14 @@ function monthPart(s, redraw) {
     const ds = iso(d);
     const shifts = shiftsOn(s, ds).sort((a, b) => a.start.localeCompare(b.start));
     const evs = blocksOn(s, ds);
-    const home = isHomeOffice(s, ds) ? '🏠' : '';
+    const home = isHomeOffice(s, ds);
     const code = isVacation(s, ds) ? h('i', { class: 'vac' }, '🌴') : isDayOff(s, ds) ? h('i', { class: 'off' }, 'Off')
-      : shifts.length ? shifts.slice(0, 2).map((x, n) => h('i', { class: 'is-shift', style: { '--c': shiftColor(x) } }, `${n ? '' : home}${shiftType(x.typeId).short}`)) : home ? h('i', {}, home) : null;
+      : shifts.length ? shifts.slice(0, 2).map((x) => h('i', { class: 'is-shift', style: { '--c': shiftColor(x) } }, shiftType(x.typeId).short)) : null;
     return h('button', {
-      class: ['ov-mday', d.getMonth() !== m.getMonth() && 'other', ds === iso(today()) && 'today', berlinHoliday(ds) && 'holiday'].filter(Boolean).join(' '),
+      class: ['ov-mday', d.getMonth() !== m.getMonth() && 'other', ds === iso(today()) && 'today', berlinHoliday(ds) && 'holiday', code?.length > 1 && 'two'].filter(Boolean).join(' '),
       title: [fmtDayNum(d), berlinHoliday(ds), ...shifts.map((x) => shiftType(x.typeId).name), home && 'Home office', ...evs.map(blockLabel)].filter(Boolean).join('\n'),
       onclick: () => { view.week = startOfWeek(d); view.month = m; redraw(); },
-    }, h('b', {}, d.getDate()), h('span', { class: 'ov-codes' }, code), h('span', { class: 'ov-dots' }, evs.slice(0, 2).map((b) => h('u', { style: { '--c': blockType(b.typeId).color } }))));
+    }, h('b', {}, d.getDate()), home ? h('small', {}, '🏠') : null, h('span', { class: 'ov-codes' }, code), h('span', { class: 'ov-dots' }, evs.slice(0, home ? 1 : 2).map((b) => h('u', { style: { '--c': blockType(b.typeId).color } }))));
   });
   return h('section', { class: 'ov-month' },
     h('div', { class: 'ov-head' }, h('h2', {}, fmtMonth(m)), h('span', { class: 'spacer' }),
