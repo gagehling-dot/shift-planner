@@ -4,7 +4,7 @@
 // Tapping a block or a shift selects it and shows a small edit toolbar next to it.
 import { getState, update, uid, shiftType, blockType, locationName, locationColor, shiftColor } from './store.js';
 import { addDays, fmtDay, fmtDayNum, fmtDur, fmtWeekRange, fromMin, endMin, endTime, iso, parse, startOfWeek, today, toMin, weekNumber, isWeekend } from './dates.js';
-import { daySegments, freeGaps, layoutLanes, isDayOff, isVacation, isHomeOffice, toggleHomeOffice, autoNormal, blocksOn, allDayOn } from './schedule.js';
+import { daySegments, freeGaps, layoutLanes, stackPlans, isDayOff, isVacation, isHomeOffice, toggleHomeOffice, autoNormal, blocksOn, allDayOn } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { h } from './ui.js';
 import { openSettingsTab } from './setup.js';
@@ -187,6 +187,25 @@ const minSegPx = () => (COARSE.matches ? 24 : 18);
 
 // Side-by-side position of an event in its group of overlapping events.
 const lanePos = (lane, lanes) => ({ left: `calc(${lane * (100 / lanes)}% + 2px)`, width: `calc(${100 / lanes}% - 4px)` });
+// Where a day's plans go: side by side on the phone, on top of each other on Mac and desktop.
+const NAME_PX = 17;
+function layoutDay(segs) {
+  if (!isDesk()) return layoutLanes(segs);
+  const shown = segs.filter((g) => g.end > range.start && g.start < range.end);
+  return stackPlans(shown.map((seg) => ({ seg, shift: seg.kind === 'shift', start: yFor(Math.max(seg.start, range.start)), end: yFor(Math.min(seg.end, range.end)) })), NAME_PX)
+    .map((stack) => ({ ...stack.seg, stack }));
+}
+function putSeg(el, g) {
+  if (!g.stack) { Object.assign(el.style, lanePos(g.lane, g.lanes)); return; }
+  const { left, width, z, over, covered, start, from, to } = g.stack;
+  Object.assign(el.style, { left, width });
+  el.style.setProperty('--z', Math.min(6, z + 1));
+  el.classList.toggle('over', !!over);
+  if (el.classList.contains('short')) return;
+  // Text goes in the part nothing covers; lines without room there are left out.
+  el.style.paddingTop = covered && from > start ? `${from - start + 3}px` : '';
+  [...el.children].filter((c) => c.matches('span')).forEach((c, i) => { c.style.display = (i || covered) && 4 + (i + 1) * 15 > to - from + 2 ? 'none' : ''; });
+}
 const segKey = (g) => (g.kind === 'shift' ? `s:${g.item.auto ? `auto-${g.item.date}` : g.item.id}` : `b:${g.item.id}`);
 
 // While something is dragged, the week isn't redrawn (a sync in the background would
@@ -215,9 +234,9 @@ function relayout(body, moving, el) {
   const segs = daySegments(getState(), date).filter((g) => segKey(g) !== moving.key);
   if (moving.date === date) segs.push({ kind: moving.kind, item: {}, start: moving.start, end: Math.min(moving.end, 1440), moving: true });
   segs.sort((a, b) => a.start - b.start || b.end - a.end);
-  for (const g of layoutLanes(segs)) {
+  for (const g of layoutDay(segs)) {
     const target = g.moving ? el : els.get(segKey(g));
-    if (target) Object.assign(target.style, lanePos(g.lane, g.lanes));
+    if (target) putSeg(target, g);
   }
 }
 
@@ -293,6 +312,9 @@ function stampPointer(e, body) {
   );
 }
 
+// The day under the pointer, also when the selected event's edit panel lies on it.
+const dayAt = (ev) => document.elementsFromPoint(ev.clientX, ev.clientY).find((x) => x.matches('.day-body'));
+
 let lastTap = { id: null, t: 0 };
 const isDoubleTap = (id) => {
   const now = Date.now();
@@ -334,7 +356,7 @@ function blockPointer(e, body, el) {
       if (hold?.cancelled || !draggable) return;
       if (!moved && Math.abs(ev.clientY - startY) < 5 && !resizing) {
         // allow sideways moves to another day without vertical movement
-        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
+        const over = dayAt(ev);
         if (!over || over === body) return;
       }
       if (!moved) {
@@ -353,7 +375,7 @@ function blockPointer(e, body, el) {
       } else {
         start = clamp(origStart + dm, range.start, origEnd > 1440 ? 1440 - SNAP : range.end - dur);
         end = start + dur;
-        const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.day-body');
+        const over = dayAt(ev);
         if (over && over.dataset.date !== date) {
           date = over.dataset.date;
           over.append(el);
@@ -762,7 +784,9 @@ function allDayStrip(s, days, keep = false) {
 
 function segmentEl(seg) {
   const el = segmentInner(seg);
-  el?.classList.toggle('tall', parseFloat(el.style.height) >= GRAB_MIN);
+  if (!el) return null;
+  el.classList.toggle('tall', parseFloat(el.style.height) >= GRAB_MIN);
+  putSeg(el, seg);
   return el;
 }
 function segmentInner(seg) {
@@ -771,7 +795,7 @@ function segmentInner(seg) {
   if (seg.end > range.end) seg = { ...seg, end: range.end, continues: true };
   const top = yFor(seg.start);
   const height = Math.max(pxFor(seg.end - seg.start), minSegPx());
-  const pos = { top: `${top}px`, height: `${height}px`, ...lanePos(seg.lane, seg.lanes) };
+  const pos = { top: `${top}px`, height: `${height}px` };
 
   if (seg.kind === 'shift') {
     const x = seg.item;
@@ -1251,7 +1275,7 @@ function renderWeek(root) {
 
     const body = h('div', { class: 'day-body', dataset: { date: ds }, style: { height: `${pxFor(range.end - range.start)}px` }, onpointerdown: onBodyDown },
       s.settings.showFree !== false ? gaps.map(gapEl) : null,
-      layoutLanes(segs).map(segmentEl),
+      layoutDay(segs).map(segmentEl),
       // Reminders with a time: a small flag at that time (just a marker, taps go through).
       reminders.filter((t) => t.time && toMin(t.time) >= range.start && toMin(t.time) <= range.end)
         .map((t) => h('div', { class: 'rem-flag', style: { top: `${yFor(toMin(t.time))}px` } }, h('span', {}, `☑ ${t.time} ${t.title}`)))

@@ -3,6 +3,8 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Week on Mac and desktop (23 Dec 2026): plans at the same time overlap there too, also while dragging (phone unchanged).
+  Fixed: a selected event couldn't be dragged to the next day when its own edit panel was in the way
 - Overview, calmer (23 Dec 2026): two columns instead of three, wider days, no tasks (they are in Week), What's next under the month;
   plans at the same time overlap as in the phone widget, and the month has outlined days with shift bars. Checked with example data at 800–1700 wide, light and dark
 - Mac app, step 2 (23 Dec 2026), also in the desktop browser, phone unchanged: sidebar with the next shift, Overview as the start screen, the widget's softer look,
@@ -57,7 +59,6 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
-- Maybe: overlapping plans in the big Week page too (there they are dragged and resized)
 - Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
 - Mac app, next steps (clickable design in `mockups/mac-app.html`): 3. Quick add (⌘K) and the menu bar. 4. Rhythm (month hour by hour) and Free time. No Day dial for now
 - Add a shift / home office day from the phone's Day tab

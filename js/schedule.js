@@ -157,3 +157,34 @@ export function layoutLanes(segs) {
   if (cluster.length) flush();
   return out;
 }
+
+// Mac and desktop: plans at the same time lie on top of each other, as in the phone widget. A shift fills the day and events
+// lie on it, a little moved in. An event that begins while another one runs lies on top of that one too; only when both
+// begin together (no room for the first one's name) they sit side by side.
+// plans: { start, end, shift, … } with start and end in px; name: px a name needs. Adds where each one goes (left, width, z, over,
+// split) and the part nothing covers, for its text (from, to; covered: whether anything lies on it).
+export function stackPlans(plans, name) {
+  const sorted = plans.map((p) => ({ ...p })).sort((a, b) => a.start - b.start || b.end - a.end);
+  const meet = (a, b) => a.start < b.end - 1 && b.start < a.end - 1;
+  const shifts = layoutLanes(sorted.filter((p) => p.shift)).map((p) => Object.assign(p, { z: 1, left: `calc(${p.lane / p.lanes * 100}% + 2px)`, width: `calc(${100 / p.lanes}% - 4px)` }));
+  const groups = []; // events that begin together
+  for (const p of sorted) {
+    if (p.shift) continue;
+    const g = groups.find((q) => p.start - q[0].start < name && q.some((o) => meet(p, o)));
+    if (g) g.push(p); else groups.push([p]);
+  }
+  groups.forEach((g, k) => {
+    const under = groups.slice(0, k).filter((q) => q.some((o) => g.some((p) => meet(p, o))));
+    g.depth = under.length ? Math.max(...under.map((q) => q.depth)) + 1 : shifts.some((o) => g.some((p) => meet(p, o))) ? 1 : 0;
+    const at = `min(45%, ${2 + g.depth * 16}px)`;
+    g.forEach((p, i) => Object.assign(p, { z: k + 2, over: g.depth > 0, split: g.length > 1, left: `calc(${at} + (100% - 2px - ${at}) * ${i / g.length})`, width: `calc((100% - 2px - ${at}) / ${g.length} - ${i < g.length - 1 ? 2 : 0}px)` }));
+  });
+  const all = [...shifts, ...groups.flat()];
+  for (const p of all) {
+    const on = all.filter((o) => o.z > p.z && meet(p, o)).sort((a, b) => a.start - b.start);
+    Object.assign(p, { from: p.start, to: p.end, covered: on.length > 0 });
+    for (const o of on) { if (o.start - p.from >= name - 1) { p.to = o.start; break; } p.from = Math.max(p.from, o.end + 1); }
+    p.from = Math.min(p.from, p.end);
+  }
+  return all;
+}

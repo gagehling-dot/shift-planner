@@ -1183,6 +1183,10 @@ html.desk .seg { border-radius: 8px; padding: .25rem .4rem .25rem .8rem; }
 html.desk .seg:is(.shift, .block):not(.drag-origin)::before { content: ""; position: absolute; left: 4px; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--shift-bar); }
 html.desk .seg.shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)) !important; color: var(--shift-ink); box-shadow: none; }
 html.desk .seg.shift.continued { opacity: 1; }
+/* Plans at the same time lie on top of each other (stackPlans); a thin rim keeps them apart. A selected one stays where it is, so what lies on it can still be clicked. */
+html.desk .seg:is(.shift, .block:not(.dragging, .preview)) { z-index: var(--z, 3); }
+html.desk .now-line { z-index: 7; }
+html.desk .seg.over:not(.dragging) { box-shadow: 0 0 0 1.5px var(--surface); }
 html.desk .seg > span { flex: none; } /* too little room: cut off the last line, don't squeeze all of them */
 html.desk .seg.short > span { flex: 1; min-width: 0; }
 html.desk .seg.shift .seg-meta { color: var(--shift-ink2); opacity: 1; }

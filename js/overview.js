@@ -1,7 +1,7 @@
 // Overview (Mac and desktop): the week, a small month and what's next on one page.
 // View only: a click on a day or plan opens it in Week. Tasks live in Week, behind the Tasks button.
 import { getState, shiftType, blockType, locationName, shiftColor } from './store.js';
-import { shiftsOn, blocksOn, allDayOn, daySegments, freeGaps, layoutLanes, isDayOff, isVacation, isHomeOffice } from './schedule.js';
+import { shiftsOn, blocksOn, allDayOn, daySegments, freeGaps, stackPlans, isDayOff, isVacation, isHomeOffice } from './schedule.js';
 import { berlinHoliday } from './holidays.js';
 import { blockLabel, openDay, openItem } from './week.js';
 import { addDays, endMin, endTime, fmtDay, fmtDayNum, fmtDur, fmtMonth, fmtWeekRange, iso, isWeekend, parse, startOfWeek, today, toMin, weekNumber } from './dates.js';
@@ -110,10 +110,9 @@ function weekPart(s, redraw) {
       class: `ov-box ${shift ? 'is-shift' : ''}`, title: `${name} ${times(x)}`, style: { '--c': shift ? shiftColor(x) : blockType(x.typeId).color },
       onclick: (e) => { e.stopPropagation(); openItem(shift ? 'shift' : 'ev', x.id, d, start); },
     }, h('b', {}, shift ? shortName(name) : name), h('span', {}));
-    el.plan = { el, shift, from: (start - from) / (1440 - from), to: (g.end - from) / (1440 - from), lane: g.lane, lanes: g.lanes, time: g.continued ? `to ${shortTime(endTime(endMin(x)))}` : shortTimes(x), start: g.continued ? '' : shortTime(x.start) };
+    el.plan = { el, shift, top: (start - from) / (1440 - from), bottom: (g.end - from) / (1440 - from), time: g.continued ? `to ${shortTime(endTime(endMin(x)))}` : shortTimes(x), begins: g.continued ? '' : shortTime(x.start) };
     return el;
   };
-  const column = (list, d) => [...layoutLanes(list.filter((g) => g.kind === 'shift')), ...layoutLanes(list.filter((g) => g.kind !== 'shift'))].map((g) => box(g, d));
   const allDay = s.allDay.filter((e) => e.start <= days[6] && e.end >= days[0]);
 
   return h('section', { class: 'ov-week' },
@@ -133,48 +132,29 @@ function weekPart(s, redraw) {
       h('div', { class: 'ov-hours' }, hours.map((hr) => h('span', { style: { top: y(hr * 60) } }, hr))),
       days.map((d, i) => h('div', { class: `ov-col ${d === ds0 ? 'today' : ''} ${isWeekend(parse(d)) ? 'weekend' : ''}`, onclick: () => openDay(d, 'week') },
         hours.map((hr) => h('hr', { style: { top: y(hr * 60) } })),
-        column(segs[i].filter((g) => g.end > from), d),
+        segs[i].filter((g) => g.end > from).map((g) => box(g, d)),
         d === ds0 && nowMin() >= from ? h('div', { class: 'ov-now', style: { top: y(nowMin()) } }) : null))),
     h('div', { class: 'ov-cols ov-free' }, h('span', { class: 'muted' }, 'free'), days.map((d, i) => h('span', {}, shortDur(sum(freeGaps(s, segs[i])))))));
 }
 
-// Places the plans of one day. As in the phone widget, a shift fills the day and events lie on top of it, a little moved in.
-// An event that begins while another one runs lies on top of that one too; only when both begin together they sit side by side.
-const NAME = 17, STEP = 16, LINE = 16.5; // px: room for a name, how far things move in, height of a line of text
+// Places the plans of one day (see stackPlans) and fits their text.
+const NAME = 17, LINE = 16.5; // px: room for a name, height of a line of text
 function placePlans(col) {
-  const H = col.clientHeight, W = col.clientWidth;
+  const H = col.clientHeight;
   if (!H) return;
-  const all = [...col.querySelectorAll('.ov-box')].map(({ plan }) => { const top = plan.from * H; return { ...plan, top, end: Math.max(plan.to * H, top + 16) }; }).sort((a, b) => a.top - b.top || b.end - a.end);
-  const meet = (a, b) => a !== b && a.top < b.end - 1 && b.top < a.end - 1;
-  const groups = []; // events that begin together
-  for (const x of all) {
-    if (x.shift) { const w = (W - 4) / x.lanes; Object.assign(x, { z: 1, left: 3 + x.lane * w, width: w - 2 }); continue; }
-    const g = groups.find((q) => x.top - q[0].top < NAME && q.some((y) => meet(x, y)));
-    if (g) g.push(x); else groups.push([x]);
-  }
-  groups.forEach((g, k) => {
-    const under = groups.slice(0, k).filter((q) => q.some((y) => g.some((x) => meet(x, y))));
-    const over = under.length > 0 || all.some((y) => y.shift && g.some((x) => meet(x, y)));
-    const left = Math.min(W * .45, Math.max(over && !under.length ? 3 + STEP : 3, ...under.map((q) => q.at + STEP)));
-    g.at = left;
-    g.forEach((x, i) => { const w = (W - 3 - left) / g.length; Object.assign(x, { z: k + 2, over, split: g.length > 1, left: left + i * w, width: w - (i < g.length - 1 ? 2 : 0) }); });
-  });
-  for (const x of all) {
-    // The name goes in the first part that nothing covers.
-    let from = x.top, to = x.end;
-    for (const y of all.filter((o) => o.z > x.z && meet(x, o))) { if (y.top - from >= NAME - 1) { to = y.top; break; } from = Math.max(from, y.end + 1); }
-    const room = Math.max(0, to - from), pad = Math.min(4, Math.max(0, (room - LINE) / 2));
-    const lines = Math.max(1, Math.min(3, Math.floor((room - pad) / LINE)));
+  const plans = [...col.querySelectorAll('.ov-box')].map(({ plan }) => ({ ...plan, start: plan.top * H, end: Math.max(plan.bottom * H, plan.top * H + 16) }));
+  for (const x of stackPlans(plans, NAME)) {
+    const room = Math.max(0, x.to - x.from), pad = Math.min(4, Math.max(0, (room - LINE) / 2));
     const [name, time] = x.el.children;
     x.el.classList.toggle('over', !!x.over);
     x.el.classList.toggle('split', !!x.split);
-    Object.assign(x.el.style, { top: `${x.top}px`, height: `${x.end - x.top - 1}px`, left: `${x.left}px`, width: `${x.width}px`, zIndex: x.z, paddingTop: `${from - x.top + pad}px` });
-    name.style.webkitLineClamp = lines;
+    Object.assign(x.el.style, { top: `${x.start}px`, height: `${x.end - x.start - 1}px`, left: x.left, width: x.width, zIndex: x.z, paddingTop: `${x.from - x.start + pad}px` });
+    name.style.webkitLineClamp = Math.max(1, Math.min(3, Math.floor((room - pad) / LINE)));
     name.style.visibility = room < 12 ? 'hidden' : '';
     time.textContent = x.time;
     time.style.display = '';
     if (pad + name.offsetHeight + time.offsetHeight > room + 1) time.style.display = 'none';
-    else if (time.scrollWidth > time.clientWidth) time.textContent = x.start || x.time; // too narrow: only when it begins
+    else if (time.scrollWidth > time.clientWidth) time.textContent = x.begins || x.time; // too narrow: only when it begins
   }
 }
 // Again whenever the window or the sidebar changes size.
