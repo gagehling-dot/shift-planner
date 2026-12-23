@@ -1106,7 +1106,7 @@ html.desk {
   --faint: #6c756f; --now: #d0584d; --today: #e4ece5;
   --shift-mix: 34%; --shift-base: #edf2fc; --shift-ink: #26302c; --shift-ink2: #3e4844;
   --ev-mix: 14%; --ev-ink2: #4c5651;
-  --rh-free: color-mix(in srgb, var(--green) 20%, var(--surface)); --rh-fit: color-mix(in srgb, var(--green) 45%, var(--surface));
+  --rh-night: color-mix(in srgb, var(--line) 85%, var(--bg)); --rh-free: color-mix(in srgb, var(--line-soft) 55%, var(--surface)); --rh-rest: color-mix(in srgb, var(--line) 45%, var(--bg)); --rh-fit: color-mix(in srgb, var(--green) 45%, var(--surface));
   --radius: 12px; --shadow: none; --side-w: 204px; --top: 0px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
 }
@@ -1117,6 +1117,7 @@ html.desk {
     --accent: #8fc3a8; --on-accent: #14201a; --sage: #37455c; --sage-ink: #a9d6bf; --sage-strong: #43536d; --hover: #2f3745; --hover-sage: #323b49; --line-strong: #566277;
     --faint: #8d97a6; --ink-soft: #c3cad4; --now: #ff8f80; --today: #323e52; --danger: #ff9d92; --on-ink: #20262f; --field: #20262f; --tint: #282f3a; --shade: #fff;
     --amber: #f0b35e; --amber-ink: #f6cf8f; --amber-soft: #4d3f26; --amber-faint: #3d3524; --amber-line: #6b5630;
+    --rh-night: color-mix(in srgb, #000 22%, var(--bg)); --rh-free: color-mix(in srgb, var(--ink) 13%, var(--bg)); --rh-rest: color-mix(in srgb, var(--ink) 5%, var(--bg));
     --warn: #4d3f26; --warn-line: #a87a35; --warn-ink: #f8d7a0; --green: #8fd3a5; --green-ink: #9fdcb3; --green-soft: #2a4a3a; --green-faint: #27382f; --green-line: #3d6650;
     --teal-ink: #93e3d6; --teal-soft: #1f4a49; --red: #ff9d92; --red-soft: #52302f; --red-line: #6e3e3c; --red-faint: #2f2a31; --home: #4a4030; --home-ink: #ecd2a6; --toast-link: #2f6a4e;
     --shift-mix: 42%; --shift-base: #dfeaff; --shift-ink: #10151f; --shift-ink2: #1f2838;
@@ -1377,13 +1378,13 @@ html.desk .rh-page { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
 .rh-row.today .rh-day, .rh-row.today .rh-day b { color: var(--accent); font-weight: 700; }
 .rh-sum { align-self: center; text-align: right; color: var(--accent); font-weight: 600; font-size: .8rem; white-space: nowrap; }
 .rh-sum.muted { color: var(--muted); font-weight: 400; }
-.rh-bar { position: relative; margin: 1.5px 0; border-radius: 5px; background: var(--line-soft); }
+.rh-bar { position: relative; margin: 1.5px 0; border-radius: 5px; background: var(--rh-night); }
 .rh-row.today .rh-bar { box-shadow: 0 0 0 1.5px var(--accent); }
 .rh-row.past :is(.rh-bar, .rh-sum, .rh-day) { opacity: .6; }
-.rh-bar hr { position: absolute; top: 0; bottom: 0; margin: 0; border: 0; border-left: 1px solid var(--line); }
+.rh-bar hr { position: absolute; top: 0; bottom: 0; margin: 0; border: 0; border-left: 1px solid color-mix(in srgb, var(--ink) 7%, transparent); }
 .rh-free, .rh-rest { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
 .rh-free { background: var(--rh-free); }
-.rh-rest { background: color-mix(in srgb, var(--line-soft) 60%, transparent); }
+.rh-rest { background: var(--rh-rest); }
 .rh-page .rh-plan { position: absolute; display: flex; align-items: center; border-radius: 4px; padding: 0; font-size: .74rem; line-height: 1; overflow: hidden; background: color-mix(in srgb, var(--c) var(--ev-mix), var(--surface)); }
 .rh-page .rh-plan.is-shift { background: color-mix(in srgb, var(--c) var(--shift-mix), var(--shift-base)); }
 .rh-plan::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--ev-bar); }
@@ -1395,7 +1396,7 @@ html.desk .rh-page { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
 /* something is picked: where it fits is bright, the rest fades */
 .rh-row.picking .rh-free { opacity: .3; }
 .rh-page .rh-fit { position: absolute; top: 0; bottom: 0; z-index: 0; border-radius: 4px; background: var(--rh-fit); cursor: copy; }
-.rh-row.picking .rh-rest { z-index: 1; pointer-events: none; }
+.rh-row.picking .rh-rest { z-index: 1; pointer-events: none; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .rh-row.late .rh-fit { opacity: .5; }
 .rh-ghost { position: absolute; top: 0; bottom: 0; z-index: 40; pointer-events: none; display: flex; align-items: center; border-radius: 4px; overflow: hidden; padding-left: 5px; font-size: .74rem; background: var(--c); color: #fff; }
 .rh-ghost b { overflow: hidden; white-space: nowrap; font-weight: 600; }

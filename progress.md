@@ -3,7 +3,7 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
-- Mac app, step 4 (23 Dec 2026), also in the desktop browser: Rhythm (⌘5), the whole month with one line per day and free time in green. Pick a task or activity on the left,
+- Mac app, step 4 (23 Dec 2026), also in the desktop browser: Rhythm (⌘5), the whole month with one line per day; free time is light, the night darker, and green only shows where a picked thing fits. Pick a task or activity on the left,
   the stretches it fits into light up, a click puts it there (15-minute steps, undo). 8 hours after a night shift are marked. This was the last step of the design
   in `mockups/mac-app.html`. Checked with example data at 900–1700 wide, light and dark, mouse and keyboard; free hours equal Week and Overview; phone unchanged
 - Mac app, step 3 (23 Dec 2026): Quick add (⌘K or the sidebar's button, also in the desktop browser) takes a typed line in English or German and adds an event, shift, task,

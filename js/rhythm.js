@@ -1,4 +1,4 @@
-// Rhythm (Mac and desktop): the whole month, one line per day from 0 to 24, with free time in green.
+// Rhythm (Mac and desktop): the whole month, one line per day from 0 to 24, with free time light and the night darker.
 // Pick a task or activity on the left and the stretches it fits into light up; a click puts it there.
 // Moving and resizing plans stays in Week.
 import { getState, update, uid, shiftType, blockType, shiftColor } from './store.js';
@@ -107,7 +107,7 @@ function dayLine(s, d, thing, places, redraw) {
   });
   const bar = h('div', { class: 'rh-bar' },
     [3, 6, 9, 12, 15, 18, 21].map((hr) => h('hr', { style: { left: x(hr * 60) } })),
-    // Shown behind the plans: what's free. The hours after a night shift are paler.
+    // Shown behind the plans: what's free. The hours after a night shift are in between.
     gaps.map((g) => [
       h('i', { class: 'rh-free', style: { left: x(g.start), width: x(g.end - g.start) } }),
       rest > g.start ? h('i', { class: 'rh-rest', style: { left: x(g.start), width: x(Math.min(g.end, rest) - g.start) } }) : null]),
@@ -200,7 +200,7 @@ export function renderRhythm(root) {
   const go = (n) => { view.month = n ? new Date(m.getFullYear(), m.getMonth() + n, 1) : null; view.at = null; view.toToday = !n; redraw(); };
   const days = Array.from({ length: new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate() }, (_, i) => iso(addDays(m, i)));
   const places = thing ? fits(s, days[0], days[days.length - 1], thing.minutes) : [];
-  const hint = !thing ? 'Green is free time' : places.length ? `Click where “${thing.name}” should go (${fmtDur(thing.minutes)}) · Esc to stop` : `No free stretch of ${fmtDur(thing.minutes)} left in ${fmtMonth(m)}`;
+  const hint = !thing ? 'Light is free time' : places.length ? `Click where “${thing.name}” should go (${fmtDur(thing.minutes)}) · Esc to stop` : `No free stretch of ${fmtDur(thing.minutes)} left in ${fmtMonth(m)}`;
   // Lists keep their place and the keyboard its spot when redrawn.
   const keep = ['.rh-list', '.rh-days'].map((q) => root.querySelector(q)?.scrollTop || 0);
   const opened = !root.querySelector('.rh-days');
