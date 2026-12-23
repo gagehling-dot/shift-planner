@@ -1,5 +1,6 @@
 import { subscribe, getState, update } from './store.js';
 import { renderOverview, nextShiftCard } from './overview.js';
+import { renderRhythm, tickRhythm } from './rhythm.js';
 import { renderWeekView, renderDay, placeTaskAndOpen, openDay } from './week.js';
 import { iso, parse, today } from './dates.js';
 import { renderWeekBars } from './weekbars.js';
@@ -21,6 +22,7 @@ const renderTasks = (root) => root.replaceChildren(h('div', { class: 'tasks-page
 
 const views = {
   overview: renderOverview, // Mac and desktop only
+  rhythm: renderRhythm, // too
   day: renderDay,
   week: (root) => (isPhone() ? renderWeekBars(root) : renderWeekView(root)),
   month: renderRoster, roster: renderRoster,
@@ -34,7 +36,7 @@ const menu = document.querySelector('.menu-pop');
 
 const current = () => {
   const name = location.hash.slice(1).split('/')[0];
-  if (views[name] && (name !== 'overview' || isDesk())) return name;
+  if (views[name] && (!['overview', 'rhythm'].includes(name) || isDesk())) return name;
   return isPhone() ? 'day' : isDesk() ? 'overview' : 'week';
 };
 
@@ -78,7 +80,9 @@ function tick() {
   if (new Date().getMinutes() === minute || !isDesk() || document.hidden) return;
   minute = new Date().getMinutes();
   showSide();
-  if (current() === 'overview' && !document.querySelector('dialog[open]')) renderOverview(root);
+  if (document.querySelector('dialog[open]')) return;
+  if (current() === 'overview') renderOverview(root);
+  if (current() === 'rhythm') tickRhythm(root);
 }
 setInterval(tick, 5000);
 document.addEventListener('visibilitychange', tick);

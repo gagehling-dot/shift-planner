@@ -13,13 +13,13 @@ const view = { week: startOfWeek(today()), month: null, day: iso(today()) };
 const monthOf = (d) => new Date(d.getFullYear(), d.getMonth(), 1);
 const nowMin = () => new Date().getHours() * 60 + new Date().getMinutes();
 const sum = (gaps) => gaps.reduce((a, g) => a + g.end - g.start, 0);
-const times = (x) => `${x.start}–${endTime(endMin(x))}`;
+export const times = (x) => `${x.start}–${endTime(endMin(x))}`;
 const isNormal = (x) => x.auto || !!shiftType(x.typeId).auto;
 
 // Short forms for the narrow week columns, as in the widget: "Nacht", "9–15".
-const shortName = (n) => (n.length > 8 && n.endsWith('dienst') ? n.slice(0, -6) : n);
+export const shortName = (n) => (n.length > 8 && n.endsWith('dienst') ? n.slice(0, -6) : n);
 const shortTime = (t) => t.replace(/^0(?=\d)/, '').replace(':00', '');
-const shortDur = (m) => (!m ? '–' : m % 60 === 30 ? `${m > 30 ? Math.floor(m / 60) : ''}½h` : fmtDur(m)); // "8½h"
+export const shortDur = (m) => (!m ? '–' : m % 60 === 30 ? `${m > 30 ? Math.floor(m / 60) : ''}½h` : fmtDur(m)); // "8½h"
 const shortTimes = (x) => `${shortTime(x.start)}–${shortTime(endTime(endMin(x)))}`;
 
 // "now", "in 2h 15m", "tomorrow", "in 3 days"

@@ -162,7 +162,7 @@ export function layoutLanes(segs) {
 // lie on it, a little moved in. An event that begins while another one runs lies on top of that one too; only when both
 // begin together (no room for the first one's name) they sit side by side.
 // plans: { start, end, shift, … } with start and end in px; name: px a name needs. Adds where each one goes (left, width, z, over,
-// split) and the part nothing covers, for its text (from, to; covered: whether anything lies on it).
+// split, part of parts) and the part nothing covers, for its text (from, to; covered: whether anything lies on it).
 export function stackPlans(plans, name) {
   const sorted = plans.map((p) => ({ ...p })).sort((a, b) => a.start - b.start || b.end - a.end);
   const meet = (a, b) => a.start < b.end - 1 && b.start < a.end - 1;
@@ -177,7 +177,7 @@ export function stackPlans(plans, name) {
     const under = groups.slice(0, k).filter((q) => q.some((o) => g.some((p) => meet(p, o))));
     g.depth = under.length ? Math.max(...under.map((q) => q.depth)) + 1 : shifts.some((o) => g.some((p) => meet(p, o))) ? 1 : 0;
     const at = `min(45%, ${2 + g.depth * 16}px)`;
-    g.forEach((p, i) => Object.assign(p, { z: k + 2, over: g.depth > 0, split: g.length > 1, left: `calc(${at} + (100% - 2px - ${at}) * ${i / g.length})`, width: `calc((100% - 2px - ${at}) / ${g.length} - ${i < g.length - 1 ? 2 : 0}px)` }));
+    g.forEach((p, i) => Object.assign(p, { z: k + 2, over: g.depth > 0, split: g.length > 1, part: i, parts: g.length, left: `calc(${at} + (100% - 2px - ${at}) * ${i / g.length})`, width: `calc((100% - 2px - ${at}) / ${g.length} - ${i < g.length - 1 ? 2 : 0}px)` }));
   });
   const all = [...shifts, ...groups.flat()];
   for (const p of all) {
