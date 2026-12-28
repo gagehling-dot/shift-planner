@@ -32,6 +32,7 @@ public class PlannerWidget extends AppWidgetProvider {
     private static final int[] TABS = { R.id.tab_next, R.id.tab_days, R.id.tab_month };
     private static final int[] QUIET = { R.id.summary, R.id.tabs, R.id.footer, R.id.guard_top, R.id.guard_bottom }; // taps here do nothing
     private static final String[] NAMES = { "Next", "5 days", "Month" };
+    private static final long EVERY = 5 * 60_000;
     private static final int BACK = 21, AHEAD = 170; // the calendar holds 4 weeks back to 6 months ahead
 
     @Override public void onReceive(Context c, Intent in) {
@@ -43,14 +44,14 @@ public class PlannerWidget extends AppWidgetProvider {
             boolean month = p.getInt("tab" + id, FIVE) == MONTH;
             int next = by == 0 ? 0 : Math.max(month ? 0 : -BACK, Math.min(month ? 5 : AHEAD, offset(p, id, today) + by));
             p.edit().putInt("offset" + id, next).putString("day" + id, today.toString()).apply();
-            work(() -> show(c, AppWidgetManager.getInstance(c), id));
+            work(() -> { show(c, AppWidgetManager.getInstance(c), id); PlannerData.askGoogle(c); });
         } else if (TAB.equals(a)) {
             int id = in.getIntExtra("id", 0);
             // Remembered for good; each tab starts at today again.
             prefs(c).edit().putInt("tab" + id, in.getIntExtra("tab", FIVE)).putInt("offset" + id, 0).apply();
-            work(() -> show(c, AppWidgetManager.getInstance(c), id));
+            work(() -> { show(c, AppWidgetManager.getInstance(c), id); PlannerData.askGoogle(c); });
         } else if (TICK.equals(a)) {
-            work(() -> showAll(c));
+            work(() -> { showAll(c); PlannerData.askGoogle(c); });
         } else super.onReceive(c, in);
     }
 
@@ -62,7 +63,7 @@ public class PlannerWidget extends AppWidgetProvider {
 
     @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
         keepFresh(c);
-        work(() -> { for (int id : ids) show(c, m, id); });
+        work(() -> { for (int id : ids) show(c, m, id); PlannerData.askGoogle(c); });
     }
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { work(() -> show(c, m, id)); }
     @Override public void onDeleted(Context c, int[] ids) {
@@ -79,9 +80,10 @@ public class PlannerWidget extends AppWidgetProvider {
         return PendingIntent.getBroadcast(c, 1, new Intent(c, PlannerWidget.class).setAction(TICK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    // Redraw about every 15 minutes (only while the phone is awake) and soon after the calendar changes.
+    // About every 5 minutes, only while the phone is awake (or as soon as it wakes up): redraw and ask Google for changes.
+    // Also redraw soon after the phone's calendar changes.
     static void keepFresh(Context c) {
-        c.getSystemService(AlarmManager.class).setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 60_000, AlarmManager.INTERVAL_FIFTEEN_MINUTES, tick(c));
+        c.getSystemService(AlarmManager.class).setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + 60_000, EVERY, tick(c));
         CalendarWatch.start(c);
     }
 

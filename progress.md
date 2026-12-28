@@ -3,6 +3,9 @@
 Update this at the end of every session: move finished items to Done, keep Next short.
 
 ## Done (from git history, newest first)
+- Android widget updates by itself (28 Dec 2026): about every 5 minutes while the phone is awake, and after a tap on a tab or arrow, it asks Android to fetch
+  the calendar from Google; before, it waited until Android did that by itself. Changes that come in while it is drawing are no longer missed.
+  Needs one step on the phone: open the widget's app and tap "Pick the account". Tested on the emulator with a stand-in for Google's sync, not yet on the Pixel
 - Mac app, step 4 (23 Dec 2026), also in the desktop browser: Rhythm (⌘5), the whole month with one line per day; free time is light, the night darker, and green only shows where a picked thing fits. Pick a task or activity on the left,
   the stretches it fits into light up, a click puts it there (15-minute steps, undo). 8 hours after a night shift are marked. This was the last step of the design
   in `mockups/mac-app.html`. Checked with example data at 900–1700 wide, light and dark, mouse and keyboard; free hours equal Week and Overview; phone unchanged
@@ -70,6 +73,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
+- Install the new Android widget on the Pixel, pick the account there, and check that a change made on the Mac shows up within minutes
 - Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
 - Mac app: all four steps of the design are done. Use it a few days and collect what bothers
 - Add a shift / home office day from the phone's Day tab

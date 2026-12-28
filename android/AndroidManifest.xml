@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.shiftplanner.widget">
     <!-- Only reads the calendar on the phone. No internet permission: nothing can leave the phone. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Lets the widget see the app that syncs the calendar (Google's). Without this, Android silently ignores its request to sync. -->
+    <queries><intent><action android:name="android.content.SyncAdapter" /></intent></queries>
     <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false"
         android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <activity android:name=".SetupActivity" android:exported="true">

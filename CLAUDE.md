@@ -61,7 +61,9 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   permission). It only reads the two Shift Planner calendars on the phone. `PlannerData.java` reads, `DayGrid.java` and `MonthGrid.java` draw
   those tabs as pictures (shared helpers and light/dark colours in `Pen.java`), `NextList.java` makes the Next list,
   `PlannerWidget.java` is the widget, `OpenDay.java` opens the app on
-  the tapped day, `SetupActivity.java` the permission screen. `android/build.sh` makes
+  the tapped day, `SetupActivity.java` the permission screen.
+  `askGoogle()` in `PlannerData.java` asks Android to sync the calendar (every 5 minutes while awake). Android silently ignores that unless the manifest has
+  the `<queries>` entry and the user has picked the account in `SetupActivity`; `CalendarWatch.java` then redraws when something changed. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
 - `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.

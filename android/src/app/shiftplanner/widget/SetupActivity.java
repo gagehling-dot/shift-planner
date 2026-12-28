@@ -1,6 +1,8 @@
 package app.shiftplanner.widget;
 
 import android.Manifest;
+import android.accounts.Account;
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
@@ -15,6 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.time.LocalDate;
+import java.util.List;
 
 /** The app's only screen: asks for the calendar permission and says whether everything was found. */
 public class SetupActivity extends Activity {
@@ -59,12 +62,19 @@ public class SetupActivity extends Activity {
             : "✗ “Shift Planner” calendar not found. In Google Calendar → Settings, open it and turn on Sync.", 16, false);
         line(d.listDays >= 0 ? "✓ Normal days found: " + d.listDays + " (up to " + d.listTo + ")"
             : "✗ Normal days not found. In Google Calendar → Settings, open “Shift Planner – normal days” (maybe under Show more) and turn on Sync.", 16, false);
+        for (Account a : PlannerData.accounts(this)) {
+            if (PlannerData.picked(this, a)) line("✓ Asks Google for new plans every few minutes", 16, false);
+            else {
+                line("✗ New plans can arrive late. Pick the account " + a.name + " so the widget may ask your phone to fetch new plans. The widget itself still has no internet access.", 16, false);
+                button("Pick the account", v -> startActivityForResult(AccountManager.newChooseAccountIntent(a, List.of(a), new String[] { a.type }, null, null, null, null), 2));
+            }
+        }
         AppWidgetManager m = AppWidgetManager.getInstance(this);
         ComponentName w = new ComponentName(this, PlannerWidget.class);
         if (m.getAppWidgetIds(w).length > 0) {
             line("✓ The widget is on your home screen", 16, false);
             PlannerWidget.keepFresh(this);
-            new Thread(() -> PlannerWidget.showAll(getApplicationContext())).start();
+            new Thread(() -> { PlannerWidget.showAll(getApplicationContext()); PlannerData.askGoogle(getApplicationContext()); }).start();
         } else if (m.isRequestPinAppWidgetSupported()) button("Add the widget to the home screen", v -> m.requestPinAppWidget(w, null, null));
     }
 

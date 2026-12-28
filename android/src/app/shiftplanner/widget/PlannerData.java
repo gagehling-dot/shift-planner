@@ -1,12 +1,17 @@
 package app.shiftplanner.widget;
 
 import android.Manifest;
+import android.accounts.Account;
+import android.accounts.AccountManager;
+import android.content.ContentResolver;
 import android.content.ContentUris;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Bundle;
+import android.provider.CalendarContract;
 import android.provider.CalendarContract.Calendars;
 import android.provider.CalendarContract.Events;
 import android.provider.CalendarContract.Instances;
@@ -15,6 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -76,6 +82,37 @@ final class PlannerData {
             d.problem = "Couldn’t read the calendar. Tap for help";
         }
         return d;
+    }
+
+    /** The accounts the two calendars belong to (normally one, Google's). */
+    static Set<Account> accounts(Context c) {
+        Set<Account> found = new HashSet<>();
+        try (Cursor q = c.getContentResolver().query(Calendars.CONTENT_URI, new String[] { Calendars.ACCOUNT_NAME, Calendars.ACCOUNT_TYPE },
+                Calendars.CALENDAR_DISPLAY_NAME + " IN (?,?) AND " + Calendars.SYNC_EVENTS + "=1 AND " + Calendars.ACCOUNT_TYPE + "<>'" + CalendarContract.ACCOUNT_TYPE_LOCAL + "'",
+                new String[] { CALENDAR, LIST_CALENDAR }, null)) {
+            while (q != null && q.moveToNext()) found.add(new Account(q.getString(0), q.getString(1)));
+        }
+        return found;
+    }
+
+    /** Whether the user has picked this account for the widget (SetupActivity). Until then Android silently ignores requests to sync it. */
+    static boolean picked(Context c, Account a) { return Arrays.asList(AccountManager.get(c).getAccountsByType(a.type)).contains(a); }
+
+    /** Asks Android to fetch the calendar from Google now, at most once a minute. What's new comes in through CalendarWatch.
+     *  Left alone, Android can take very long. Does nothing if the user has switched syncing off. */
+    static void askGoogle(Context c) {
+        long now = System.currentTimeMillis(), last = PlannerWidget.prefs(c).getLong("asked", 0);
+        if (!allowed(c) || now >= last && now - last < 60_000) return;
+        try {
+            Bundle soon = new Bundle();
+            soon.putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true);
+            for (Account a : accounts(c)) if (picked(c, a)) {
+                PlannerWidget.prefs(c).edit().putLong("asked", now).apply();
+                ContentResolver.requestSync(a, CalendarContract.AUTHORITY, soon);
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("ShiftWidget", "Couldn't ask for a sync", e); // the widget still shows what's on the phone
+        }
     }
 
     private List<Long> calendars(Context c, String name) {

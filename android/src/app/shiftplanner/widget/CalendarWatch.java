@@ -23,12 +23,14 @@ public class CalendarWatch extends JobService {
 
     @Override public boolean onStartJob(JobParameters p) {
         new Thread(() -> {
-            try { PlannerWidget.showAll(this); } finally {
-                jobFinished(p, false);
-                start(this); // a job like this fires once: wait for the next change
-            }
+            // A job like this fires once. Starting it again ends this run and keeps what changed while drawing;
+            // with jobFinished() first, those changes would be missed.
+            try { PlannerWidget.showAll(this); } finally { start(this); }
         }).start();
         return true;
     }
-    @Override public boolean onStopJob(JobParameters p) { start(this); return false; }
+    @Override public boolean onStopJob(JobParameters p) {
+        if (p.getStopReason() != JobParameters.STOP_REASON_CANCELLED_BY_APP) start(this); // not when start() or stop() ended it
+        return false;
+    }
 }
