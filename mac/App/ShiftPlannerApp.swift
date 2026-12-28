@@ -17,11 +17,15 @@ import WidgetKit
     private var setup: NSWindow?
     private var linked = false
     private var menuBar: MenuBar?
+    private var calendars: CalendarWatch?
     private let atLogin = NSMenuItem(title: "Open at Login", action: #selector(openAtLogin), keyEquivalent: "")
 
     func applicationWillFinishLaunching(_ n: Notification) { NSApp.mainMenu = menus() }
     func applicationDidFinishLaunching(_ n: Notification) {
         menuBar = MenuBar(planner)
+        calendars = CalendarWatch()
+        let panel = planner.onPlans
+        planner.onPlans = { [weak self] in panel?($0); self?.calendars?.plansChanged() }
         if AtLogin.started { return planner.load() } // quietly: only the icon in the menu bar
         // A moment later, so a link that started the app decides what to show.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { if !self.linked { self.planner.show() } }

@@ -33,14 +33,14 @@ struct Provider: TimelineProvider {
         let e = read(size(c), .now)
         completion(c.isPreview && e.data.problem != nil ? placeholder(in: c) : e)
     }
-    // Calendar read about once an hour; a new picture every 15 minutes moves the now line and countdowns.
+    // Calendar read about every half hour, and when the app says so (CalendarWatch.swift); a new picture every 15 minutes moves the now line and countdowns.
     func getTimeline(in c: Context, completion: @escaping (Timeline<Entry>) -> Void) {
         let now = Date.now, first = read(size(c), now)
         let quarter = Date(timeIntervalSinceReferenceDate: (now.timeIntervalSinceReferenceDate / 900).rounded(.down) * 900 + 900)
         // After a click only the picture for now, so it's there quickly; the others follow at the next quarter hour.
         if Clicks.justNow { completion(Timeline(entries: [first], policy: .after(quarter))); return }
         let later = (0..<4).map { quarter.addingTimeInterval(Double($0) * 900) }.map { Entry(date: $0, data: first.data, shown: Shown.read(size(c), $0)) }
-        completion(Timeline(entries: [first] + later, policy: .after(quarter.addingTimeInterval(2700))))
+        completion(Timeline(entries: [first] + later, policy: .after(quarter.addingTimeInterval(900))))
     }
 }
 
