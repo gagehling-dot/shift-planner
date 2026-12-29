@@ -9,6 +9,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -21,6 +22,7 @@ import java.util.List;
 
 /** The app's only screen: asks for the calendar permission and says whether everything was found. */
 public class SetupActivity extends Activity {
+    private static final String GOOGLE_CALENDAR = "com.google.android.calendar";
     private LinearLayout box;
 
     @Override protected void onCreate(Bundle b) {
@@ -67,6 +69,21 @@ public class SetupActivity extends Activity {
             else {
                 line("✗ New plans can arrive late. Pick the account " + a.name + " so the widget may ask your phone to fetch new plans. The widget itself still has no internet access.", 16, false);
                 button("Pick the account", v -> startActivityForResult(AccountManager.newChooseAccountIntent(a, List.of(a), new String[] { a.type }, null, null, null, null), 2));
+            }
+        }
+        // Battery Saver holds back the 5-minute timer and the redraw after calendar changes, unless the user allows this app to run.
+        if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) line("✓ Keeps updating while Battery Saver is on", 16, false);
+        else {
+            line("✗ Stops updating while Battery Saver is on. Allow it to run in the background: it only does a little work every few minutes while the phone is awake.", 16, false);
+            button("Keep updating with Battery Saver", v -> startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", getPackageName(), null))));
+        }
+        // Google Calendar does the fetching, and Battery Saver cuts its internet access in the background: it needs the same permission.
+        // Android lets an app ask only for itself, so this opens Google Calendar's page in the phone's settings.
+        if (PlannerData.accounts(this).stream().anyMatch(a -> a.type.equals("com.google"))) {
+            if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(GOOGLE_CALENDAR)) line("✓ Google Calendar keeps fetching while Battery Saver is on", 16, false);
+            else {
+                line("✗ Google Calendar can’t fetch new plans while Battery Saver is on. Open its settings, tap “App battery usage” → “Allow background usage” (on the words, not the switch) and choose “Unrestricted”.", 16, false);
+                button("Open Google Calendar’s settings", v -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", GOOGLE_CALENDAR, null))));
             }
         }
         AppWidgetManager m = AppWidgetManager.getInstance(this);

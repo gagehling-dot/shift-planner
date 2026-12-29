@@ -5,8 +5,9 @@ Update this at the end of every session: move finished items to Done, keep Next 
 ## Done (from git history, newest first)
 - Normal days no longer alert (29 Dec 2026), also when you changed the day's hours: they were sent without alert settings, so Google used the calendar's standard alert.
   A reminder you set yourself still works. Other shifts and events without a reminder still get the calendar's standard alert
-- Android widget asks for new plans the same way as Google Calendar's own refresh (29 Dec 2026). On 29 Dec new February shifts reached Google within seconds, but the phone only
-  fetched them after a refresh by hand; why the older request wasn't enough isn't proven. Checked on the emulator with a stand-in for Google's sync; not yet installed on the Pixel
+- Android widget and Battery Saver (29 Dec 2026): Battery Saver was why February's shifts came late. It stops the widget's timer and its redraw, and cuts Google Calendar's internet
+  access in the background. The widget's setup screen now shows both and has a button for each. It also asks for new plans the same way as Google Calendar's own refresh.
+  Seen in the Pixel's logs; with the widget allowed, its timer is released again. Not yet seen: a sync going through on the Pixel with both allowed
 - Mac widget updates by itself (28 Dec 2026) while the app runs (the menu bar icon is enough): it asks macOS to fetch the calendars every 5 minutes, after a change in the
   planner and after waking, and redraws only when plans changed. Seen working on the real calendar: the request starts a sync at once, the widget was redrawn 2 seconds later
 - Android widget updates by itself (28 Dec 2026): about every 5 minutes while the phone is awake, and after a tap on a tab or arrow, it asks Android to fetch
@@ -79,7 +80,7 @@ Update this at the end of every session: move finished items to Done, keep Next 
   Still to do: check after more than an hour that it syncs without a tap, and again after 30 Dec. If it fails: set `HELPER_URL` in `js/signin.js` to `''`
 
 ## Next up
-- Install the new Android widget on the Pixel (Wireless debugging on), then change a shift on the Mac and look at the phone's sync log (`adb shell dumpsys content`) to see whether it arrives by itself
+- Pixel: set Google Calendar to "Unrestricted" (button in the widget's app), then check in `adb shell dumpsys content` that the widget's syncs go through with Battery Saver on
 - Check that a change made in the planner on one device shows up in the other device's widget within about 10 minutes, without refreshing by hand
 - Mac widget: sign-in and clicks work (23 Dec 2026). Use it a few days and collect what bothers
 - Mac app: all four steps of the design are done. Use it a few days and collect what bothers

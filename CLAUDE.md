@@ -63,7 +63,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   `PlannerWidget.java` is the widget, `OpenDay.java` opens the app on
   the tapped day, `SetupActivity.java` the permission screen.
   `askGoogle()` in `PlannerData.java` asks Android to sync the calendar (every 5 minutes while awake). It asks as a "manual" sync, like Google Calendar's own refresh, and only if syncing is on. Android silently ignores that unless the manifest has
-  the `<queries>` entry and the user has picked the account in `SetupActivity`; `CalendarWatch.java` then redraws when something changed. `android/build.sh` makes
+  the `<queries>` entry and the user has picked the account in `SetupActivity`; `CalendarWatch.java` then redraws when something changed. Battery Saver blocks all of this unless both the widget and Google Calendar are exempt from battery limits (`SetupActivity` shows both; when blocked, `dumpsys alarm` shows `battery_saver=+364d`, `dumpsys netpolicy` `BATTERY_SAVER`). `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
 - `mac/` – the Mac app (Swift, needs Xcode, no libraries): the planner in its own window, plus the desktop widget.
