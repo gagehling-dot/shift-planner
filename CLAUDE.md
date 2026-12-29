@@ -62,7 +62,7 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
   those tabs as pictures (shared helpers and light/dark colours in `Pen.java`), `NextList.java` makes the Next list,
   `PlannerWidget.java` is the widget, `OpenDay.java` opens the app on
   the tapped day, `SetupActivity.java` the permission screen.
-  `askGoogle()` in `PlannerData.java` asks Android to sync the calendar (every 5 minutes while awake). Android silently ignores that unless the manifest has
+  `askGoogle()` in `PlannerData.java` asks Android to sync the calendar (every 5 minutes while awake). It asks as a "manual" sync, like Google Calendar's own refresh, and only if syncing is on. Android silently ignores that unless the manifest has
   the `<queries>` entry and the user has picked the account in `SetupActivity`; `CalendarWatch.java` then redraws when something changed. `android/build.sh` makes
   `android/build/shift-widget.apk`; the signing key is `~/Library/Android/shift-widget.keystore` (updates need the same key).
   `android/test/seed.py` fills a test emulator (`shift-test`) with example events.
@@ -103,7 +103,8 @@ free-time blocks by category, tasks, stats. Used on Mac and phone.
 - Repeating blocks: one series with `repeat` + `skip`; repeats appear as id `seriesId@date`.
 - `homeOffice` is a list of dates: only a marker, shifts and hours stay as they are.
 - `reminders` on shifts, blocks and tasks: `[{ min }]` (minutes before) or `[{ at: 'HH:MM' }]` (that day).
-  Only sent to Google once an item has had reminders, so other events aren't re-sent.
+  Only sent to Google once an item has had reminders; without them Google uses the calendar's standard alert.
+  Exception: normal days (automatic or stored) without reminders are sent as "no alerts" (`shiftAlerts()` in `gcal.js`).
 - `state.version` is the schema version (currently 12). **Any change to the stored shape needs a step in `migrate()`
   and a version bump**, so data already on the phone and in Drive keeps working.
 - Device-only settings (not synced): `showTasks, showPlan, dayCount, lastBackup, sideFolded` (`DEVICE_SETTINGS`

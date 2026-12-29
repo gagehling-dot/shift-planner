@@ -73,6 +73,9 @@ const timed = (date, hm) => ({ dateTime: `${date}T${hm}:00`, timeZone: TZ });
 const nextDay = (d) => iso(addDays(parse(d), 1));
 // Alerts for an item (only added once it has ever had reminders, so other events stay as they are).
 const alerts = (list, start) => { const r = googleReminders(list, toMin(start)); return r ? { reminders: r } : {}; };
+// A normal working day only alerts when you gave it a reminder yourself. Without this, Google adds the
+// calendar's standard alert, also to a normal day you changed (then it's stored as a shift).
+const shiftAlerts = (x) => alerts(x.reminders ?? (x.auto || shiftType(x.typeId).auto ? [] : undefined), x.start);
 const blockLabel = (b) => {
   const t = blockType(b.typeId);
   return b.note || t.activities?.find((a) => a.id === b.activityId)?.name || b.title || t.name;
@@ -98,7 +101,7 @@ function desiredEvents(s) {
         description: x.auto ? 'Normal working day (added automatically by Shift Planner)' : '',
         start: timed(ds, x.start), end: timed(overnight ? nextDay(ds) : ds, x.end),
         colorId: '8',
-        ...alerts(x.reminders, x.start),
+        ...shiftAlerts(x),
       });
     }
     for (const b of blocksOn(s, ds)) {

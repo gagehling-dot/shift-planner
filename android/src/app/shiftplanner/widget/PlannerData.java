@@ -99,14 +99,18 @@ final class PlannerData {
     static boolean picked(Context c, Account a) { return Arrays.asList(AccountManager.get(c).getAccountsByType(a.type)).contains(a); }
 
     /** Asks Android to fetch the calendar from Google now, at most once a minute. What's new comes in through CalendarWatch.
-     *  Left alone, Android can take very long. Does nothing if the user has switched syncing off. */
+     *  Left alone, Android can take very long. Asks the way Google Calendar's own refresh does ("manual"): an ordinary request
+     *  may be put off or dropped. Manual also ignores the user's sync switches, so those are checked here. */
     static void askGoogle(Context c) {
         long now = System.currentTimeMillis(), last = PlannerWidget.prefs(c).getLong("asked", 0);
         if (!allowed(c) || now >= last && now - last < 60_000) return;
         try {
             Bundle soon = new Bundle();
+            soon.putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true);
             soon.putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true);
-            for (Account a : accounts(c)) if (picked(c, a)) {
+            soon.putBoolean(ContentResolver.SYNC_EXTRAS_DO_NOT_RETRY, true); // the next request comes in a few minutes anyway
+            if (!ContentResolver.getMasterSyncAutomatically()) return;
+            for (Account a : accounts(c)) if (picked(c, a) && ContentResolver.getSyncAutomatically(a, CalendarContract.AUTHORITY)) {
                 PlannerWidget.prefs(c).edit().putLong("asked", now).apply();
                 ContentResolver.requestSync(a, CalendarContract.AUTHORITY, soon);
             }
